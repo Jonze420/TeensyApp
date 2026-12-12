@@ -423,6 +423,12 @@ importers:
       expo-sharing:
         specifier: ~58.0.24
         version: 58.0.24(expo@58.0.26)(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+      react-native-ble-manager:
+        specifier: 13.0.3
+        version: 13.0.3(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      react-native-midi-api:
+        specifier: 0.2.0
+        version: 0.2.0(expo@58.0.26)(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
     devDependencies:
       '@babel/core':
         specifier: ^7.25.2
@@ -3346,6 +3352,10 @@ packages:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
 
+  event-target-shim@6.0.2:
+    resolution: {integrity: sha512-8q3LsZjRezbFZ2PN+uP+Q7pnHUMmAOziU2vA2OwoFaKIXxlxl38IylhSSgUorWu/rf4er67w0ikBqjBFk/pomA==}
+    engines: {node: '>=10.13.0'}
+
   eventemitter3@4.0.7:
     resolution: {integrity: sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw==}
 
@@ -4650,6 +4660,12 @@ packages:
   react-is@19.3.1:
     resolution: {integrity: sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q==}
 
+  react-native-ble-manager@13.0.3:
+    resolution: {integrity: sha512-VGDBats91gUtdIYcp5WO4sfHtiY+A9A+e4Lnvi9SWexmmBuszOyJrjFwA27K1qgCLmJTlm7MymQC65nlchpiMg==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+
   react-native-drawer-layout@4.2.14:
     resolution: {integrity: sha512-T9MQp6aqUiA/qSyScJIcvqE2rQ7neX12SV6Z5tCeDOZWp127qjpUObN/3jkORwzrBDNZnA0k0PTKOkSczkE5YA==}
     peerDependencies:
@@ -4676,6 +4692,13 @@ packages:
       react: '*'
       react-native: '*'
       react-native-reanimated: '>=3.0.0'
+
+  react-native-midi-api@0.2.0:
+    resolution: {integrity: sha512-fp/E4vbwW3hQAetv7gCjas06M7/PnO5IfCh3l/mNWwKrNdRWD750o6yARVoJEDexbk2WgMx8SA1oG8qRtlISIw==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
 
   react-native-reanimated@4.7.1:
     resolution: {integrity: sha512-HviDFSZ6V4KTRsrLS6hRbBJ4j63l/L8a5az0EoWdJwaMLYnBNyYISTDxwXpEYkMbAbLzCMCviIdiOxXHYQWcNA==}
@@ -8473,6 +8496,8 @@ snapshots:
 
   etag@1.8.1: {}
 
+  event-target-shim@6.0.2: {}
+
   eventemitter3@4.0.7: {}
 
   execa@9.6.1:
@@ -10168,6 +10193,11 @@ snapshots:
 
   react-is@19.3.1: {}
 
+  react-native-ble-manager@13.0.3(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+    dependencies:
+      react: 19.3.0
+      react-native: 0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0)
+
   react-native-drawer-layout@4.2.14(react-native-gesture-handler@3.3.0(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(react-native-worklets@0.13.0(@babel/core@7.29.17)(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
@@ -10194,6 +10224,13 @@ snapshots:
       react-native: 0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0)
       react-native-is-edge-to-edge: 1.3.1(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-reanimated: 4.7.1(react-native-worklets@0.13.0(@babel/core@7.29.17)(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+
+  react-native-midi-api@0.2.0(expo@58.0.26)(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+    dependencies:
+      event-target-shim: 6.0.2
+      expo: 58.0.26(@babel/core@7.29.17)(@expo/metro-runtime@58.0.19)(expo-router@58.0.35)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.17)(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+      react: 19.3.0
+      react-native: 0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0)
 
   react-native-reanimated@4.7.1(react-native-worklets@0.13.0(@babel/core@7.29.17)(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:

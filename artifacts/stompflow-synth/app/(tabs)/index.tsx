@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ActionButton, SectionTitle, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
+import { HardwareMidiPanel } from '@/components/HardwareMidiPanel';
+import { useMidi } from '@/contexts/MidiContext';
 import { useStudio } from '@/contexts/StudioContext';
 import { startSynthNote, stopSynthNote } from '@/lib/synth-audio';
 import { useColors } from '@/hooks/useColors';
@@ -12,6 +14,7 @@ const CHROMATIC_NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯'
 
 export default function InstrumentScreen() {
   const { state, update, selectPatch, factoryPatches } = useStudio();
+  const midi = useMidi();
   const colors = useColors();
   const [octave, setOctave] = useState(0);
   const heldArpNotes = React.useRef<number[]>([]);
@@ -20,11 +23,20 @@ export default function InstrumentScreen() {
   const activeArpNote = React.useRef<number | null>(null);
   const patches = [...factoryPatches, ...state.userPatches];
   const currentParams = state.activePatch.params;
+  const currentParamsRef = useRef(currentParams);
+  currentParamsRef.current = currentParams;
+
+  React.useEffect(() => {
+    if (midi.isConnected) midi.sendPatchParameters(currentParamsRef.current);
+  }, [midi.activeTransport, midi.selectedUsbOutputId, state.activePatch.id]);
 
   React.useEffect(() => {
     if (state.arpMode === 'OFF') {
       heldArpNotes.current = [];
-      if (activeArpNote.current !== null) stopSynthNote(activeArpNote.current);
+      if (activeArpNote.current !== null) {
+        stopSynthNote(activeArpNote.current);
+        void midi.sendMidiMessage([0x80, activeArpNote.current, 0]);
+      }
       activeArpNote.current = null;
       return undefined;
     }
@@ -36,16 +48,20 @@ export default function InstrumentScreen() {
         Array.from({ length: state.arpOctaves }, (_, octaveIndex) => note + octaveIndex * 12),
       ).sort((a, b) => a - b);
       if (notes.length > 0) {
-        if (activeArpNote.current !== null) stopSynthNote(activeArpNote.current);
+        if (activeArpNote.current !== null) {
+          stopSynthNote(activeArpNote.current);
+          void midi.sendMidiMessage([0x80, activeArpNote.current, 0]);
+        }
         let noteIndex = arpStep.current % notes.length;
         if (state.arpMode === 'DOWN') noteIndex = notes.length - 1 - noteIndex;
         if (state.arpMode === 'UP/DOWN' && notes.length > 1) {
           const reflected = arpStep.current % (2 * notes.length - 2);
           noteIndex = reflected < notes.length ? reflected : 2 * notes.length - 2 - reflected;
         }
-        const midi = notes[noteIndex];
-        activeArpNote.current = midi;
-        startSynthNote(midi, currentParams, 0.72 * (state.masterVolume / 100) * (state.trimGain / 100));
+        const noteNumber = notes[noteIndex];
+        activeArpNote.current = noteNumber;
+        startSynthNote(noteNumber, currentParams, 0.72 * (state.masterVolume / 100) * (state.trimGain / 100));
+        void midi.sendMidiMessage([0x90, noteNumber, 92]);
         arpStep.current += 1;
         const longBeat = arpStep.current % 2 === 0;
         const swingFactor = state.swing / 100;
@@ -57,38 +73,44 @@ export default function InstrumentScreen() {
     timeout = setTimeout(tick, 0);
     return () => {
       clearTimeout(timeout);
-      if (activeArpNote.current !== null) stopSynthNote(activeArpNote.current);
+      if (activeArpNote.current !== null) {
+        stopSynthNote(activeArpNote.current);
+        void midi.sendMidiMessage([0x80, activeArpNote.current, 0]);
+      }
       activeArpNote.current = null;
     };
-  }, [state.arpMode, state.arpRate, state.bpm, state.swing, state.arpOctaves, state.activePatch.params, state.masterVolume, state.trimGain]);
+  }, [state.arpMode, state.arpRate, state.bpm, state.swing, state.arpOctaves, state.activePatch.params, state.masterVolume, state.trimGain, midi.sendMidiMessage]);
 
-  const playNote = (midi: number) => {
-    startSynthNote(midi, currentParams, 0.78 * (state.masterVolume / 100) * (state.trimGain / 100));
+  const playNote = (noteNumber: number) => {
+    startSynthNote(noteNumber, currentParams, 0.78 * (state.masterVolume / 100) * (state.trimGain / 100));
+    void midi.sendMidiMessage([0x90, noteNumber, 100]);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
-  const pressKey = (midi: number) => {
+  const pressKey = (noteNumber: number) => {
     if (state.arpMode === 'OFF') {
-      playNote(midi);
+      playNote(noteNumber);
       return;
     }
     const notes = heldArpNotes.current;
-    if (state.arpLatch && notes.includes(midi)) {
-      heldArpNotes.current = notes.filter((note) => note !== midi);
-    } else if (!notes.includes(midi)) {
-      heldArpNotes.current = [...notes, midi];
+    if (state.arpLatch && notes.includes(noteNumber)) {
+      heldArpNotes.current = notes.filter((note) => note !== noteNumber);
+    } else if (!notes.includes(noteNumber)) {
+      heldArpNotes.current = [...notes, noteNumber];
       arpStep.current = 0;
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
-  const releaseKey = (midi: number) => {
+  const releaseKey = (noteNumber: number) => {
     if (state.arpMode === 'OFF') {
-      stopSynthNote(midi);
+      stopSynthNote(noteNumber);
+      void midi.sendMidiMessage([0x80, noteNumber, 0]);
       return;
     }
     if (state.arpLatch) return;
-    heldArpNotes.current = heldArpNotes.current.filter((note) => note !== midi);
+    heldArpNotes.current = heldArpNotes.current.filter((note) => note !== noteNumber);
     if (heldArpNotes.current.length === 0 && activeArpNote.current !== null) {
       stopSynthNote(activeArpNote.current);
+      void midi.sendMidiMessage([0x80, activeArpNote.current, 0]);
       activeArpNote.current = null;
     }
   };
@@ -99,6 +121,7 @@ export default function InstrumentScreen() {
         params: { ...currentParams, [key]: value },
       },
     });
+    midi.sendParameter(key, value);
   };
 
   const rackPanes: RackPaneDefinition[] = [
@@ -192,6 +215,11 @@ export default function InstrumentScreen() {
           <Text style={[styles.audioNote, { color: colors.mutedForeground }]}>Phone preview uses generated audio notes. Browser preview uses a live Web Audio oscillator.</Text>
         </>
       ),
+    },
+    {
+      id: 'hardware-midi',
+      title: 'Hardware MIDI',
+      children: <HardwareMidiPanel />,
     },
     {
       id: 'synthesis',

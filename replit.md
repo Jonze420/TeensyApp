@@ -36,11 +36,13 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - Treat the `.420` JSON bundle as the StompFlow Studios interchange format; update its versioned normalizer and exporter together if the format changes.
 - Define feature modules as `RackPaneDefinition` entries; the shared rack owns ordering, collapse, sizing, and local layout persistence so new modules can be added without rebuilding the panel system.
 - Use live Web Audio oscillators in web preview and generated PCM audio files on phones. This audition engine is not a low-latency hardware synth.
-- Project import/export is implemented; direct Teensy BLE/MIDI transport and LOOPZ audio capture are not implemented.
+- Use Web MIDI and Web Bluetooth in supported browsers; native USB/BLE-MIDI transport requires a custom Expo native build. Expo Go cannot connect phone MIDI hardware.
+- Keep project import/export within the existing `.420` format. Direct Teensy-compatible MIDI transport is implemented; LOOPZ audio capture is not implemented.
 
 ## Product
 
 - Play an eight-voice DW-8000-inspired patch set from a touch keyboard and adjust the synth and arpeggiator.
+- Connect the touch keyboard and 24-PPQN sequencer to Teensy-compatible MIDI over BLE or USB.
 - Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard.
 - Reorder, collapse, and resize rack modules, then detach the piano roll into a movable editor.
 - Store local patches and projects, then import or export `.420` project files and patch-backup JSON.
