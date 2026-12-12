@@ -5,6 +5,7 @@ import { DetachablePianoRoll, PianoRollDetachAction } from '@/components/Detacha
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
 import { FACTORY_PATTERNS, type SequencerTrack } from '@/constants/studio';
 import { useStudio } from '@/contexts/StudioContext';
+import { useMidi } from '@/contexts/MidiContext';
 import { startSynthNote, stopSynthNote } from '@/lib/synth-audio';
 import { useColors } from '@/hooks/useColors';
 
@@ -18,37 +19,118 @@ function noteToMidi(note: string): number {
 
 export default function SequenceScreen() {
   const { state, update } = useStudio();
+  const midi = useMidi();
   const colors = useColors();
   const [playing, setPlaying] = useState(false);
   const [playhead, setPlayhead] = useState(-1);
+  const [externalClockActive, setExternalClockActive] = useState(false);
   const [pianoRollDetached, setPianoRollDetached] = useState(false);
   const stepRef = useRef(0);
-  const tracksRef = useRef(state.tracks);
-  tracksRef.current = state.tracks;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+  const playbackSourceRef = useRef<'local' | 'external'>('local');
+  const playbackRef = useRef({
+    tracks: state.tracks,
+    params: state.activePatch.params,
+    masterVolume: state.masterVolume,
+    trimGain: state.trimGain,
+    bpm: state.bpm,
+    swing: state.swing,
+  });
+  playbackRef.current = {
+    tracks: state.tracks,
+    params: state.activePatch.params,
+    masterVolume: state.masterVolume,
+    trimGain: state.trimGain,
+    bpm: state.bpm,
+    swing: state.swing,
+  };
+  const clockPulseCountRef = useRef(0);
+  const quarterStartRef = useRef<number | null>(null);
+  const externalClockTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const playStep = React.useCallback((currentStep: number) => {
+    const current = playbackRef.current;
+    setPlayhead(currentStep);
+    current.tracks.forEach((track) => {
+      const trackStep = track.steps[currentStep % track.length];
+      if (trackStep?.on && !track.muted) {
+        const note = noteToMidi(trackStep.note);
+        const velocity = Math.max(1, Math.min(127, Math.round(trackStep.velocity)));
+        startSynthNote(
+          note,
+          current.params,
+          (velocity / 127) * (current.masterVolume / 100) * (current.trimGain / 100),
+        );
+        void midi.sendMidiMessage([0x90, note, velocity]);
+        setTimeout(() => {
+          stopSynthNote(note);
+          void midi.sendMidiMessage([0x80, note, 0]);
+        }, 150);
+      }
+    });
+    stepRef.current = (currentStep + 1) % 16;
+  }, [midi.sendMidiMessage]);
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || externalClockActive) return;
     const interval = 60000 / state.bpm / 4;
     let timeout: ReturnType<typeof setTimeout>;
     const tick = () => {
       const currentStep = stepRef.current;
-      setPlayhead(currentStep);
-      tracksRef.current.forEach((track) => {
-        const trackStep = track.steps[currentStep % track.length];
-        if (trackStep?.on && !track.muted) {
-          const midi = noteToMidi(trackStep.note);
-          if (startSynthNote(midi, state.activePatch.params, trackStep.velocity / 127 * state.masterVolume / 100 * state.trimGain / 100)) {
-            setTimeout(() => stopSynthNote(midi), 150);
-          }
-        }
-      });
-      stepRef.current = (currentStep + 1) % 16;
+      playStep(currentStep);
       const swingFactor = state.swing / 100;
       timeout = setTimeout(tick, interval * (currentStep % 2 === 0 ? 1 + swingFactor : 1 - swingFactor));
     };
     timeout = setTimeout(tick, 0);
     return () => clearTimeout(timeout);
-  }, [playing, state.bpm, state.swing, state.activePatch.params, state.masterVolume, state.trimGain]);
+  }, [playing, externalClockActive, state.bpm, state.swing, playStep]);
+
+  useEffect(() => midi.subscribeToMessages((message) => {
+    const status = message[0];
+    if (status === 0xfa) {
+      if (playbackSourceRef.current === 'local' && playingRef.current) return;
+      playbackSourceRef.current = 'external';
+      midi.stopMidiClock(false);
+      stepRef.current = 0;
+      setPlayhead(-1);
+      setPlaying(true);
+      clockPulseCountRef.current = 0;
+      quarterStartRef.current = null;
+      return;
+    }
+    if (status === 0xfc) {
+      playbackSourceRef.current = 'external';
+      midi.stopMidiClock(false);
+      setPlaying(false);
+      setExternalClockActive(false);
+      clockPulseCountRef.current = 0;
+      quarterStartRef.current = null;
+      if (externalClockTimeoutRef.current) clearTimeout(externalClockTimeoutRef.current);
+      return;
+    }
+    if (status !== 0xf8 || playbackSourceRef.current !== 'external') return;
+
+    const now = performance.now();
+    clockPulseCountRef.current += 1;
+    if (clockPulseCountRef.current === 1) {
+      quarterStartRef.current = now;
+    } else if ((clockPulseCountRef.current - 1) % 24 === 0 && quarterStartRef.current !== null) {
+      const elapsed = now - quarterStartRef.current;
+      const bpm = Math.round(60000 / elapsed);
+      if (bpm >= 40 && bpm <= 240) update({ bpm });
+      quarterStartRef.current = now;
+    }
+    setExternalClockActive(true);
+    if (playingRef.current && clockPulseCountRef.current % 6 === 0) playStep(stepRef.current);
+    if (externalClockTimeoutRef.current) clearTimeout(externalClockTimeoutRef.current);
+    externalClockTimeoutRef.current = setTimeout(() => setExternalClockActive(false), 500);
+  }), [midi.subscribeToMessages, midi.stopMidiClock, playStep, update]);
+
+  useEffect(() => () => {
+    if (externalClockTimeoutRef.current) clearTimeout(externalClockTimeoutRef.current);
+    midi.stopMidiClock(playbackSourceRef.current === 'local' && playingRef.current);
+  }, [midi.stopMidiClock]);
 
   const patchTrack = (trackIndex: number, change: (track: SequencerTrack) => SequencerTrack) => {
     update({ tracks: state.tracks.map((track, index) => index === trackIndex ? change(track) : track) });
@@ -74,6 +156,19 @@ export default function SequenceScreen() {
     loadPattern(patterns[(index + 1) % patterns.length]?.id ?? FACTORY_PATTERNS[0].id);
   };
 
+  const togglePlayback = () => {
+    playbackSourceRef.current = 'local';
+    if (playing) {
+      setPlaying(false);
+      midi.stopMidiClock(true);
+    } else {
+      setPlaying(true);
+      midi.startMidiClock();
+    }
+    stepRef.current = 0;
+    setPlayhead(-1);
+  };
+
   const rackPanes: RackPaneDefinition[] = [
     {
       id: 'arrangement',
@@ -84,7 +179,7 @@ export default function SequenceScreen() {
           <View style={styles.transport}>
             <ActionButton
               label={playing ? 'STOP' : 'PLAY'}
-              onPress={() => { setPlaying((value) => !value); stepRef.current = 0; setPlayhead(-1); }}
+              onPress={togglePlayback}
               testID="sequence-transport"
             />
             <ActionButton label="NEXT PATTERN" secondary onPress={selectNextPattern} compact testID="next-pattern" />
@@ -168,8 +263,14 @@ export default function SequenceScreen() {
       trailing: <Tag>24 PPQN</Tag>,
       children: (
         <>
-          <StatusMessage>Ready to export this four-track arrangement in a StompFlow `.420` project.</StatusMessage>
-          <Text style={[styles.caption, { color: colors.mutedForeground }]}>The export retains each track length, step note, velocity, accent, slide, and probability fields.</Text>
+          <StatusMessage>
+            {externalClockActive
+              ? 'Following incoming 24 PPQN MIDI clock.'
+              : midi.isConnected
+                ? 'Play sends MIDI Start, 24 PPQN clock, sequencer notes, and MIDI Stop.'
+                : 'Connect MIDI hardware to send or receive 24 PPQN clock and transport.'}
+          </StatusMessage>
+          <Text style={[styles.caption, { color: colors.mutedForeground }]}>The `.420` export retains each track length, step note, velocity, accent, slide, and probability fields.</Text>
         </>
       ),
     },

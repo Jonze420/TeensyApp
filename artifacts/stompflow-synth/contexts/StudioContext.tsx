@@ -13,6 +13,7 @@ import {
   type SavedPattern,
   type RackLayout,
   type RackPaneSize,
+  type SynthParams,
   type StudioState,
   type StoredProject,
 } from '@/constants/studio';
@@ -46,6 +47,7 @@ type StudioContextValue = {
   isHydrated: boolean;
   storageError: string | null;
   update: (partial: Partial<StudioState>) => void;
+  setActivePatchParam: (key: keyof SynthParams, value: number) => void;
   selectPatch: (patch: SavedPatch) => void;
   saveCurrentPatch: (name: string) => void;
   deleteUserPatch: (id: string) => void;
@@ -115,6 +117,16 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
 
   const update = useCallback((partial: Partial<StudioState>) => {
     setState((current) => ({ ...current, ...partial }));
+  }, []);
+
+  const setActivePatchParam = useCallback((key: keyof SynthParams, value: number) => {
+    setState((current) => ({
+      ...current,
+      activePatch: {
+        ...current.activePatch,
+        params: { ...current.activePatch.params, [key]: value },
+      },
+    }));
   }, []);
 
   const selectPatch = useCallback((patch: SavedPatch) => {
@@ -227,6 +239,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     isHydrated,
     storageError,
     update,
+    setActivePatchParam,
     selectPatch,
     saveCurrentPatch,
     deleteUserPatch,
@@ -238,7 +251,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     importText,
     factoryPatches: FACTORY_PATCHES,
     factoryPatterns: FACTORY_PATTERNS,
-  }), [state, isHydrated, storageError, update, selectPatch, saveCurrentPatch, deleteUserPatch, saveCurrentPattern, selectPattern, saveProject, loadProject, deleteProject, importText]);
+  }), [state, isHydrated, storageError, update, setActivePatchParam, selectPatch, saveCurrentPatch, deleteUserPatch, saveCurrentPattern, selectPattern, saveProject, loadProject, deleteProject, importText]);
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
 }
