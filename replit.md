@@ -47,7 +47,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 
 ## User preferences
 
-_No project-specific user preferences recorded._
+- Maintain a rolling `.dev/` folder of dated Markdown developer logs; include decisions, actions, and relevant code snippets, and preserve the folder and its logs.
 
 ## Gotchas
 
