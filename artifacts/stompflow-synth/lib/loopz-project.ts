@@ -110,11 +110,18 @@ export function decodeMonoPcmWav(bytes: Uint8Array): { samples: Float32Array; sa
     }
     offset = chunkStart + chunkLength + (chunkLength & 1);
   }
-  if (format !== 1 || channels !== 1 || bitsPerSample !== 16 || sampleRate < 8_000 || sampleRate > 48_000 || dataOffset < 0 || dataLength % 2 !== 0) {
-    throw new Error('LOOPZ supports mono 16-bit PCM WAV layers at 8–48 kHz.');
+  if (format !== 1 || (channels !== 1 && channels !== 2) || bitsPerSample !== 16 || sampleRate < 8_000 || sampleRate > 48_000 || dataOffset < 0 || dataLength % (channels * 2) !== 0) {
+    throw new Error('LOOPZ supports mono or stereo 16-bit PCM WAV layers at 8–48 kHz.');
   }
-  const samples = new Float32Array(dataLength / 2);
-  for (let index = 0; index < samples.length; index += 1) samples[index] = view.getInt16(dataOffset + index * 2, true) / 32768;
+  const bytesPerFrame = channels * 2;
+  const samples = new Float32Array(dataLength / bytesPerFrame);
+  for (let frame = 0; frame < samples.length; frame += 1) {
+    let sum = 0;
+    for (let channel = 0; channel < channels; channel += 1) {
+      sum += view.getInt16(dataOffset + frame * bytesPerFrame + channel * 2, true) / 32768;
+    }
+    samples[frame] = sum / channels;
+  }
   return { samples, sampleRate };
 }
 
@@ -137,7 +144,7 @@ export function resampleMono(input: Float32Array, sourceRate: number, targetRate
 export function processLoopLayerSamples(
   input: Float32Array,
   sampleRate: number,
-  settings: Pick<LoopzLayerMetadata, 'filterHz' | 'distortionPct' | 'fadePct'>,
+  settings: Pick<LoopzLayerMetadata, 'filterHz' | 'distortionPct' | 'fadeInPct' | 'fadePct'>,
 ): Float32Array {
   const output = new Float32Array(input.length);
   const cutoff = Math.max(80, Math.min(sampleRate * 0.48, settings.filterHz));
@@ -145,11 +152,13 @@ export function processLoopLayerSamples(
   const distortion = Math.max(0, Math.min(100, settings.distortionPct)) / 100;
   const drive = 1 + distortion * 18;
   const normalization = Math.tanh(drive);
+  const fadeInFrames = Math.floor(input.length * Math.max(0, Math.min(100, settings.fadeInPct)) / 100);
   const fadeStart = Math.floor(input.length * (1 - Math.max(0, Math.min(100, settings.fadePct)) / 100));
   let filtered = 0;
   for (let index = 0; index < input.length; index += 1) {
     filtered += alpha * (input[index] - filtered);
     let sample = distortion > 0 ? Math.tanh(filtered * drive) / normalization : filtered;
+    if (fadeInFrames > 0 && index < fadeInFrames) sample *= index / fadeInFrames;
     if (settings.fadePct > 0 && index >= fadeStart) {
       const fadeLength = Math.max(1, input.length - fadeStart);
       sample *= Math.max(0, 1 - (index - fadeStart) / fadeLength);
@@ -172,7 +181,11 @@ export function validatePortableLayers(value: unknown): LoopzPortableLayer[] {
     const sampleRate = bounded(candidate.sampleRate, 8_000, 48_000, `layer ${index + 1} sample rate`);
     const audioBase64 = candidate.audioBase64;
     if (audioBase64.length > LOOPZ_MAX_PROJECT_BYTES * 4 / 3) throw new Error('The .420 LOOPZ audio is larger than the 40 MB project limit.');
-    decodeMonoPcmWav(decodeBase64Bytes(audioBase64));
+    const decoded = decodeMonoPcmWav(decodeBase64Bytes(audioBase64));
+    if (decoded.sampleRate !== sampleRate) throw new Error(`LOOPZ layer ${index + 1} audio does not match its sample-rate metadata.`);
+    if (Math.abs(decoded.samples.length / sampleRate * 1000 - durationMs) > 2) {
+      throw new Error(`LOOPZ layer ${index + 1} audio does not match its duration metadata.`);
+    }
     return {
       id,
       name,
@@ -183,6 +196,7 @@ export function validatePortableLayers(value: unknown): LoopzPortableLayer[] {
       muted: typeof candidate.muted === 'boolean' ? candidate.muted : false,
       filterHz: bounded(candidate.filterHz, 80, 20_000, `layer ${index + 1} filter`),
       distortionPct: bounded(candidate.distortionPct, 0, 100, `layer ${index + 1} distortion`),
+      fadeInPct: typeof candidate.fadeInPct === 'undefined' ? 0 : bounded(candidate.fadeInPct, 0, 100, `layer ${index + 1} fade-in`),
       fadePct: bounded(candidate.fadePct, 0, 100, `layer ${index + 1} fade`),
       createdAt: bounded(candidate.createdAt, 0, Number.MAX_SAFE_INTEGER, `layer ${index + 1} timestamp`),
       audioBase64,

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { strToU8, zipSync } from 'fflate';
+import { applyProjectBundle, makeInitialState, makeProjectBundle } from '../constants/studio.ts';
 import {
   decodeBase64Bytes,
   decodeMonoPcmWav,
@@ -10,6 +12,7 @@ import {
   resampleMono,
   validatePortableLayers,
 } from './loopz-project.ts';
+import { convertLoopzPresetArchive } from './loopz-preset.ts';
 
 test('LOOPZ WAV round trip keeps sample rate and signed PCM samples', () => {
   const source = new Float32Array([-1, -0.5, 0, 0.5, 1]);
@@ -37,12 +40,96 @@ test('resampling pads silence when the exact requested loop length is longer', (
 
 test('layer processing applies low-pass and bounded fade', () => {
   const input = new Float32Array(64).fill(1);
-  const output = processLoopLayerSamples(input, 22_050, { filterHz: 80, distortionPct: 0, fadePct: 50 });
+  const output = processLoopLayerSamples(input, 22_050, { filterHz: 80, distortionPct: 0, fadeInPct: 25, fadePct: 50 });
   assert.ok(output[40] > output[63]);
+  assert.equal(output[0], 0);
   assert.ok(output[63] < 0.1);
 });
 
 test('portable project layers reject missing or excessive audio', () => {
   assert.throws(() => validatePortableLayers([{ id: 'x' }]), /missing its audio/);
   assert.throws(() => validatePortableLayers(Array.from({ length: 9 }, (_, index) => ({ id: String(index) }))), /up to 8/);
+});
+
+test('LOOPZ preset ZIP conversion downmixes stereo WAV and preserves the session controls', async () => {
+  const frameCount = 2205;
+  const stereo = new Uint8Array(44 + frameCount * 4);
+  const view = new DataView(stereo.buffer);
+  const ascii = (offset, value) => {
+    for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  ascii(0, 'RIFF');
+  view.setUint32(4, stereo.length - 8, true);
+  ascii(8, 'WAVE');
+  ascii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 2, true);
+  view.setUint32(24, 22_050, true);
+  view.setUint32(28, 88_200, true);
+  view.setUint16(32, 4, true);
+  view.setUint16(34, 16, true);
+  ascii(36, 'data');
+  view.setUint32(40, stereo.length - 44, true);
+  for (let frame = 0; frame < frameCount; frame += 1) {
+    view.setInt16(44 + frame * 4, 8192, true);
+    view.setInt16(46 + frame * 4, 8192, true);
+  }
+  const manifest = {
+    format: 'stompflow-preset',
+    version: 1,
+    bpm: 120,
+    bars: 1,
+    metronomeOn: true,
+    savedAt: '2026-12-12T00:04:18.350Z',
+    tracks: [{
+      name: 'Stereo Layer',
+      volume: 0.5,
+      muted: false,
+      offset: 0.25,
+      filter: 0.5,
+      distortion: 0.2,
+      fadeIn: 0.1,
+      fadeOut: 0.25,
+      trimStart: 0.5,
+      trimEnd: 1,
+      audioFile: 'track-1.wav',
+    }],
+  };
+  const archive = zipSync({
+    'preset.json': strToU8(JSON.stringify(manifest)),
+    'track-1.wav': stereo,
+  });
+
+  const converted = await convertLoopzPresetArchive(archive);
+  assert.equal(converted.bpm, 120);
+  assert.equal(converted.bars, 1);
+  assert.equal(converted.clickEnabled, true);
+  assert.equal(converted.layers.length, 1);
+  assert.equal(converted.layers[0].offsetPct, 25);
+  assert.equal(converted.layers[0].volumePct, 50);
+  assert.equal(converted.layers[0].fadeInPct, 10);
+  assert.equal(converted.layers[0].fadePct, 25);
+  const restored = converted.layers[0].samples;
+  assert.equal(converted.layers[0].sampleRate, 22_050);
+  assert.equal(restored.length, 44_100);
+  assert.ok(restored[0] > 0.2);
+  const portableLayers = converted.layers.map(({ samples, ...metadata }) => ({
+    ...metadata,
+    audioBase64: encodeBytesBase64(encodeMonoPcmWav(samples, metadata.sampleRate)),
+  }));
+  const source = makeInitialState();
+  source.loopzSync = false;
+  source.loopzBpm = converted.bpm;
+  source.loopzBars = converted.bars;
+  source.loopzClickEnabled = converted.clickEnabled;
+  const bundle = makeProjectBundle(source, 'ZIP TO .420', portableLayers);
+  const serialized = JSON.stringify(bundle);
+  assert.ok(serialized.length < 40 * 1024 * 1024);
+  assert.equal(bundle.loopzMetadata.layers.length, 1);
+  assert.equal(bundle.loopzMetadata.layers[0].audioBase64, portableLayers[0].audioBase64);
+  assert.equal(validatePortableLayers(bundle.loopzMetadata.layers).length, 1);
+  const reopened = applyProjectBundle(makeInitialState(), JSON.parse(serialized));
+  assert.equal(reopened.loopzBpm, 120);
+  assert.equal(reopened.loopzClickEnabled, true);
 });

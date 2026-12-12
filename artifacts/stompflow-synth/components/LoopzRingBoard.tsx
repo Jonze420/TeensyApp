@@ -143,7 +143,7 @@ export function LoopzRingBoard({ tracks, progress, size, onOffset }: Props) {
         })}
       </View>
       <Text style={[styles.caption, { color: colors.mutedForeground }]}>
-        {tracks.length ? 'Drag a numbered ring handle to shift its start.' : 'Your recorded layers will appear as movable rings.'}
+        {tracks.length ? 'Drag a handle to set its start offset for next playback.' : 'Your recorded layers will appear as movable rings.'}
       </Text>
     </View>
   );

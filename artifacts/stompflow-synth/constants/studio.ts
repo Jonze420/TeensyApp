@@ -71,6 +71,7 @@ export type LoopzLayerMetadata = {
   muted: boolean;
   filterHz: number;
   distortionPct: number;
+  fadeInPct: number;
   fadePct: number;
   createdAt: number;
 };

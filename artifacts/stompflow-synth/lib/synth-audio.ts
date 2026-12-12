@@ -225,6 +225,7 @@ export type LoopPlaybackLayer = {
   muted: boolean;
   filterHz: number;
   distortionPct: number;
+  fadeInPct: number;
   fadePct: number;
 };
 

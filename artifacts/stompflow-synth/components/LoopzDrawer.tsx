@@ -83,16 +83,18 @@ export function LoopzDrawer({ state, update, loopz, onOpenProjects, onEmergencyS
                 max={240}
                 step={1}
                 suffix=" BPM"
+                disabled={loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
                 onChange={(value) => update(state.loopzSync ? { bpm: value } : { loopzBpm: value })}
                 testID="loopz-bpm"
               />
-              <Stepper label="Bars" value={state.loopzBars} min={1} max={16} step={1} onChange={(loopzBars) => update({ loopzBars })} testID="loopz-bars" />
+              <Stepper label="Bars" value={state.loopzBars} min={1} max={16} step={1} disabled={loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing'} onChange={(loopzBars) => update({ loopzBars })} testID="loopz-bars" />
             </View>
             <View style={styles.buttonRow}>
               <ActionButton
                 label={state.loopzSync ? 'TEMPO SYNC ON' : 'TEMPO SYNC OFF'}
                 secondary={state.loopzSync}
                 compact
+                disabled={loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
                 onPress={() => update({ loopzSync: !state.loopzSync, ...(!state.loopzSync ? { loopzBpm: state.bpm } : {}) })}
                 testID="loopz-tempo-sync"
               />
@@ -100,6 +102,7 @@ export function LoopzDrawer({ state, update, loopz, onOpenProjects, onEmergencyS
                 label={state.loopzClickEnabled ? 'CLICK ON' : 'CLICK OFF'}
                 secondary={state.loopzClickEnabled}
                 compact
+                disabled={loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
                 onPress={() => update({ loopzClickEnabled: !state.loopzClickEnabled })}
                 testID="loopz-click-toggle"
               />
@@ -116,7 +119,7 @@ export function LoopzDrawer({ state, update, loopz, onOpenProjects, onEmergencyS
                 label={loopz.phase === 'playing' ? 'PLAYING' : 'PLAY'}
                 icon={<Ionicons name="play" size={14} color={colors.secondary} />}
                 secondary
-                disabled={loopz.layers.length === 0 || loopz.phase === 'playing' || loopz.isBusy}
+                disabled={loopz.layers.length === 0 || loopz.phase === 'playing' || loopz.phase === 'recording' || loopz.phase === 'overdubbing' || loopz.isBusy}
                 onPress={() => { void loopz.play(); }}
                 testID="loopz-play"
               />
@@ -204,7 +207,8 @@ function LayerControls({
         <Stepper label="Volume" value={layer.volumePct} min={0} max={100} step={5} suffix="%" onChange={(volumePct) => updateLayer(layer.id, { volumePct })} testID={`loopz-layer-${index}-volume`} />
         <Stepper label="Filter" value={layer.filterHz} min={80} max={20_000} step={500} suffix=" Hz" onChange={(filterHz) => updateLayer(layer.id, { filterHz })} testID={`loopz-layer-${index}-filter`} />
         <Stepper label="Drive" value={layer.distortionPct} min={0} max={100} step={5} suffix="%" onChange={(distortionPct) => updateLayer(layer.id, { distortionPct })} testID={`loopz-layer-${index}-drive`} />
-        <Stepper label="Fade" value={layer.fadePct} min={0} max={100} step={5} suffix="%" onChange={(fadePct) => updateLayer(layer.id, { fadePct })} testID={`loopz-layer-${index}-fade`} />
+        <Stepper label="Fade In" value={layer.fadeInPct} min={0} max={100} step={5} suffix="%" onChange={(fadeInPct) => updateLayer(layer.id, { fadeInPct })} testID={`loopz-layer-${index}-fade-in`} />
+        <Stepper label="Fade Out" value={layer.fadePct} min={0} max={100} step={5} suffix="%" onChange={(fadePct) => updateLayer(layer.id, { fadePct })} testID={`loopz-layer-${index}-fade-out`} />
       </View>
     </View>
   );

@@ -6,11 +6,12 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ActionButton, StatusMessage, StudioScreen, Tag } from '@/components/StudioUI';
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
-import { applyProjectBundle, makeProjectBundle } from '@/constants/studio';
+import { applyProjectBundle, makeProjectBundle, type LoopzPortableLayer } from '@/constants/studio';
 import { useLoopz } from '@/contexts/LoopzContext';
 import { useStudio } from '@/contexts/StudioContext';
 import { useColors } from '@/hooks/useColors';
-import { LOOPZ_MAX_PROJECT_BYTES, validatePortableLayers } from '@/lib/loopz-project';
+import { encodeBytesBase64, encodeMonoPcmWav, LOOPZ_MAX_PROJECT_BYTES, validatePortableLayers } from '@/lib/loopz-project';
+import { convertLoopzPresetArchive } from '@/lib/loopz-preset';
 
 function safeFileName(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'stompflow_session';
@@ -57,7 +58,7 @@ export default function ProjectsScreen() {
     setMessage('');
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/json', 'text/plain', 'application/octet-stream'],
+        type: ['application/json', 'text/plain', 'application/octet-stream', 'application/zip', 'application/x-zip-compressed', '*/*'],
         copyToCacheDirectory: true,
         multiple: false,
       });
@@ -66,11 +67,36 @@ export default function ProjectsScreen() {
         return;
       }
       const asset = result.assets[0];
-      if (asset.size && asset.size > LOOPZ_MAX_PROJECT_BYTES) {
-        throw new Error('This .420 file is larger than the 40 MB import limit.');
-      }
       const file = new File(asset.uri);
+      if ((asset.size ?? file.size) > LOOPZ_MAX_PROJECT_BYTES) {
+        throw new Error('This import file is larger than the 40 MB limit.');
+      }
+      const isLoopzZip = asset.name.toLowerCase().endsWith('.zip')
+        || asset.mimeType === 'application/zip'
+        || asset.mimeType === 'application/x-zip-compressed';
+      if (isLoopzZip) {
+        const converted = await convertLoopzPresetArchive(new Uint8Array(await file.arrayBuffer()));
+        const portableLayers: LoopzPortableLayer[] = converted.layers.map(({ samples, ...metadata }) => ({
+          ...metadata,
+          audioBase64: encodeBytesBase64(encodeMonoPcmWav(samples, metadata.sampleRate)),
+        }));
+        const confirmed = await confirmLoopzPresetReplacement(converted.layers.length);
+        if (!confirmed) {
+          setMessage('LOOPZ import cancelled. Your current layers were not changed.');
+          return;
+        }
+        await loopz.replacePortableLayers(portableLayers);
+        update({
+          loopzSync: false,
+          loopzBpm: converted.bpm,
+          loopzBars: converted.bars,
+          loopzClickEnabled: converted.clickEnabled,
+        });
+        setMessage(`Imported ${converted.layers.length} LOOPZ layers from “${asset.name}”. Export a .420 file to keep this session in the StompFlow format.`);
+        return;
+      }
       const contents = await file.text();
+      if (contents.length > LOOPZ_MAX_PROJECT_BYTES) throw new Error('This project file is larger than the 40 MB import limit.');
       const parsed: unknown = JSON.parse(contents);
       const project = typeof parsed === 'object' && parsed !== null && 'format' in parsed
         && (parsed as { format?: unknown }).format === 'stompflow-studios-420';
@@ -129,6 +155,17 @@ export default function ProjectsScreen() {
     });
   };
 
+  const confirmLoopzPresetReplacement = async (layerCount: number) => {
+    const description = `This replaces the current LOOPZ audio layers and clock settings with ${layerCount} layers from the ZIP. Your synth, sequencer, and pedalboard will stay unchanged.`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') return window.confirm(`Import this LOOPZ save?\n\n${description}`);
+    return await new Promise<boolean>((resolve) => {
+      Alert.alert('Replace LOOPZ layers?', description, [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Import LOOPZ save', style: 'destructive', onPress: () => resolve(true) },
+      ]);
+    });
+  };
+
   const rackPanes: RackPaneDefinition[] = [
     {
       id: 'active-project',
@@ -151,14 +188,14 @@ export default function ProjectsScreen() {
           />
           <View style={styles.actions}>
             <ActionButton label="SAVE SNAPSHOT" onPress={keepSnapshot} testID="save-project" />
-            <ActionButton label={isWorking ? 'WORKING…' : 'EXPORT .420'} secondary disabled={isWorking} onPress={() => void exportProject()} testID="export-420" />
+            <ActionButton label={isWorking ? 'WORKING…' : 'EXPORT .420'} secondary disabled={isWorking || loopz.isBusy} onPress={() => void exportProject()} testID="export-420" />
           </View>
           <View style={[styles.formatCard, { borderColor: colors.border, backgroundColor: colors.muted }]}>
             <View style={styles.formatHeader}>
               <Ionicons name="document-text-outline" size={18} color={colors.secondary} />
               <Text style={[styles.formatTitle, { color: colors.foreground }]}>StompFlow Studios · v4.2.0</Text>
             </View>
-            <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>Patch parameters · arpeggiator · 4-track polymetric sequence · 24 PPQN · pedalboard FX · LOOPZ metadata</Text>
+            <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>Patch parameters · arpeggiator · 4-track polymetric sequence · 24 PPQN · pedalboard FX · embedded LOOPZ audio</Text>
           </View>
           {message ? <StatusMessage tone={message.startsWith('Could not') || message.includes('not available') || message.includes('not a StompFlow') ? 'error' : 'secondary'}>{message}</StatusMessage> : null}
           {storageError ? <StatusMessage tone="error">{storageError}</StatusMessage> : null}
@@ -171,8 +208,8 @@ export default function ProjectsScreen() {
       trailing: <Tag tone="secondary">IMPORT</Tag>,
       children: (
         <>
-          <Text style={[styles.importCopy, { color: colors.mutedForeground }]}>Choose a `.420` bundle or a StompFlow JSON patch backup from Files.</Text>
-          <ActionButton label={isWorking ? 'WORKING…' : 'CHOOSE .420 OR JSON'} secondary disabled={isWorking} onPress={() => void importProject()} testID="import-project" />
+      <Text style={[styles.importCopy, { color: colors.mutedForeground }]}>Choose a `.420` project, a StompFlow JSON patch backup, or a LOOPZ preset ZIP. ZIP layers are converted into the StompFlow `.420` audio format.</Text>
+          <ActionButton label={isWorking ? 'WORKING…' : 'CHOOSE .420 / LOOPZ ZIP'} secondary disabled={isWorking || loopz.isBusy} onPress={() => void importProject()} testID="import-project" />
         </>
       ),
     },
@@ -222,7 +259,7 @@ export default function ProjectsScreen() {
     {
       id: 'compatibility',
       title: 'Bundle Compatibility',
-      children: <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>This app reads and writes the `stompflow-studios-420` format, version `4.2.0`. Imported sequence files are checked for four tracks and normalized to the supported 16-step track limit.</Text>,
+      children: <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>This app reads and writes the `stompflow-studios-420` format, version `4.2.0`. Exported `.420` files embed recorded LOOPZ layers. Legacy LOOPZ preset ZIPs are converted to 22.05 kHz layers before import. Imported sequence files are checked for four tracks and normalized to the supported 16-step track limit.</Text>,
     },
   ];
 

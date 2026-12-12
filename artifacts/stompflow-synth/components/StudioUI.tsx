@@ -156,6 +156,7 @@ export function Stepper({
   onChange,
   suffix = '',
   testID,
+  disabled = false,
 }: {
   label: string;
   value: number;
@@ -165,6 +166,7 @@ export function Stepper({
   onChange: (value: number) => void;
   suffix?: string;
   testID?: string;
+  disabled?: boolean;
 }) {
   const colors = useColors();
   const change = (delta: number) => onChange(Number(Math.min(max, Math.max(min, value + delta)).toFixed(3)));
@@ -175,17 +177,21 @@ export function Stepper({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Decrease ${label}`}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
           onPress={() => change(-step)}
           testID={testID ? `${testID}-decrease` : undefined}
-          style={[styles.stepButton, { borderColor: colors.border, backgroundColor: colors.muted }]}
+          style={[styles.stepButton, { borderColor: colors.border, backgroundColor: colors.muted }, disabled ? styles.disabled : null]}
         ><Text style={[styles.stepSymbol, { color: colors.foreground }]}>−</Text></Pressable>
         <Text accessibilityLiveRegion="polite" style={[styles.stepValue, { color: colors.foreground }]}>{value}{suffix}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Increase ${label}`}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
           onPress={() => change(step)}
           testID={testID ? `${testID}-increase` : undefined}
-          style={[styles.stepButton, { borderColor: colors.border, backgroundColor: colors.muted }]}
+          style={[styles.stepButton, { borderColor: colors.border, backgroundColor: colors.muted }, disabled ? styles.disabled : null]}
         ><Text style={[styles.stepSymbol, { color: colors.foreground }]}>+</Text></Pressable>
       </View>
     </View>
@@ -227,6 +233,7 @@ const styles = StyleSheet.create({
   stepperLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 11, letterSpacing: 0.7, textTransform: 'uppercase', marginBottom: 7 },
   stepperControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7 },
   stepButton: { width: 38, height: 38, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: 0.45 },
   stepSymbol: { fontSize: 20, lineHeight: 22, fontWeight: '700' },
   stepValue: { fontFamily: 'Inter_700Bold', fontSize: 15, minWidth: 36, textAlign: 'center' },
   status: { fontFamily: 'Inter_500Medium', fontSize: 13, lineHeight: 19, marginTop: 10 },
