@@ -11,11 +11,35 @@ import {
   parsePatchBackup,
   type SavedPatch,
   type SavedPattern,
+  type RackLayout,
+  type RackPaneSize,
   type StudioState,
   type StoredProject,
 } from '@/constants/studio';
 
 const STORAGE_KEY = 'stompflow-mobile-state-v1';
+
+function normalizeWorkspaceLayouts(input: unknown): StudioState['workspaceLayouts'] {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return {};
+  const layouts: StudioState['workspaceLayouts'] = {};
+  for (const [workspaceId, value] of Object.entries(input)) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) continue;
+    const candidate = value as Partial<RackLayout>;
+    const sizes: Record<string, RackPaneSize> = {};
+    if (candidate.sizes && typeof candidate.sizes === 'object') {
+      for (const [paneId, size] of Object.entries(candidate.sizes)) {
+        if (size === 'standard' || size === 'compact' || size === 'tall') sizes[paneId] = size;
+      }
+    }
+    layouts[workspaceId] = {
+      order: Array.isArray(candidate.order) ? candidate.order.filter((id): id is string => typeof id === 'string') : [],
+      collapsed: Array.isArray(candidate.collapsed) ? candidate.collapsed.filter((id): id is string => typeof id === 'string') : [],
+      sizes,
+      halfWidth: Array.isArray(candidate.halfWidth) ? candidate.halfWidth.filter((id): id is string => typeof id === 'string') : [],
+    };
+  }
+  return layouts;
+}
 
 type StudioContextValue = {
   state: StudioState;
@@ -65,6 +89,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
               userPatches: Array.isArray(saved.userPatches) ? saved.userPatches : [],
               userPatterns: Array.isArray(saved.userPatterns) ? saved.userPatterns : [],
               savedProjects: Array.isArray(saved.savedProjects) ? saved.savedProjects : [],
+              workspaceLayouts: normalizeWorkspaceLayouts(saved.workspaceLayouts),
             });
           }
         }

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ActionButton, Panel, SectionTitle, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
+import { ActionButton, SectionTitle, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
+import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
 import { useStudio } from '@/contexts/StudioContext';
 import { startSynthNote, stopSynthNote } from '@/lib/synth-audio';
 import { useColors } from '@/hooks/useColors';
@@ -100,138 +101,153 @@ export default function InstrumentScreen() {
     });
   };
 
+  const rackPanes: RackPaneDefinition[] = [
+    {
+      id: 'performance',
+      title: 'Performance Deck',
+      children: (
+        <>
+          <SectionTitle trailing={<Tag tone="secondary">8-VOICE ENGINE</Tag>}>Now playing</SectionTitle>
+          <View style={styles.patchHeader}>
+            <View style={styles.patchIdentity}>
+              <Text style={[styles.bankCode, { color: colors.secondary }]}>{state.activePatch.bankCode}</Text>
+              <Text style={[styles.patchName, { color: colors.foreground }]} numberOfLines={1}>{state.activePatch.name}</Text>
+            </View>
+            <Ionicons name="pulse-outline" size={23} color={colors.primary} />
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.patchScroll}>
+            <View style={styles.patchRow}>
+              {patches.map((patch) => {
+                const active = patch.id === state.activePatch.id || patch.bankCode === state.activePatch.bankCode && patch.name === state.activePatch.name;
+                return (
+                  <Pressable
+                    key={patch.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Load patch ${patch.bankCode} ${patch.name}`}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => selectPatch(patch)}
+                    testID={`patch-${patch.bankCode}`}
+                    style={({ pressed }) => [
+                      styles.patchChip,
+                      { borderColor: active ? colors.primary : colors.border, backgroundColor: active ? `${colors.primary}24` : colors.muted, opacity: pressed ? 0.72 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.patchChipCode, { color: active ? colors.primary : colors.mutedForeground }]}>{patch.bankCode}</Text>
+                    <Text style={[styles.patchChipName, { color: colors.foreground }]} numberOfLines={1}>{patch.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+          <SectionTitle trailing={<Tag>TOUCH PERFORMANCE</Tag>}>Keyboard</SectionTitle>
+          <View style={styles.octaveRow}>
+            <Text style={[styles.hint, { color: colors.mutedForeground }]}>Press and hold a key to audition</Text>
+            <View style={styles.octaveButtons}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Lower keyboard octave"
+                disabled={octave <= -2}
+                onPress={() => setOctave((value) => Math.max(-2, value - 1))}
+                style={[styles.octaveButton, { borderColor: colors.border, opacity: octave <= -2 ? 0.4 : 1 }]}
+              ><Text style={[styles.octaveText, { color: colors.foreground }]}>−</Text></Pressable>
+              <Text style={[styles.octaveLabel, { color: colors.secondary }]}>C{4 + octave}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Raise keyboard octave"
+                disabled={octave >= 2}
+                onPress={() => setOctave((value) => Math.min(2, value + 1))}
+                style={[styles.octaveButton, { borderColor: colors.border, opacity: octave >= 2 ? 0.4 : 1 }]}
+              ><Text style={[styles.octaveText, { color: colors.foreground }]}>+</Text></Pressable>
+            </View>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={styles.keyboard}>
+              {CHROMATIC_NOTES.map((note, index) => {
+                const isBlack = note.includes('♯');
+                const midi = 60 + octave * 12 + index;
+                return (
+                  <Pressable
+                    key={note}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Play ${note}${4 + octave}`}
+                    onPressIn={() => pressKey(midi)}
+                    onPressOut={() => releaseKey(midi)}
+                    onBlur={() => releaseKey(midi)}
+                    testID={`key-${note.replace('♯', 'sharp')}`}
+                    style={({ pressed }) => [
+                      styles.key,
+                      {
+                        backgroundColor: isBlack ? colors.background : colors.foreground,
+                        borderColor: colors.border,
+                        transform: [{ translateY: pressed ? 3 : 0 }],
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.keyLabel, { color: isBlack ? colors.secondary : colors.background }]}>{note}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+          <Text style={[styles.audioNote, { color: colors.mutedForeground }]}>Phone preview uses generated audio notes. Browser preview uses a live Web Audio oscillator.</Text>
+        </>
+      ),
+    },
+    {
+      id: 'synthesis',
+      title: 'DW-8000 Synthesis Matrix',
+      children: (
+        <>
+          <View style={styles.parameterGrid}>
+            <Stepper label="Cutoff" value={Math.round(currentParams.cutoff)} min={40} max={12000} step={100} suffix=" Hz" onChange={(value) => changeParam('cutoff', value)} testID="param-cutoff" />
+            <Stepper label="Resonance" value={Number(currentParams.resonance.toFixed(1))} min={0} max={15} step={0.5} onChange={(value) => changeParam('resonance', value)} testID="param-resonance" />
+            <Stepper label="OSC blend" value={Math.round(currentParams.oscMix * 100)} min={0} max={100} step={5} suffix="%" onChange={(value) => changeParam('oscMix', value / 100)} testID="param-osc-mix" />
+            <Stepper label="Attack" value={Number(currentParams.ampAttack.toFixed(2))} min={0.005} max={3} step={0.05} suffix=" s" onChange={(value) => changeParam('ampAttack', value)} testID="param-attack" />
+            <Stepper label="Release" value={Number(currentParams.ampRelease.toFixed(2))} min={0.01} max={4} step={0.05} suffix=" s" onChange={(value) => changeParam('ampRelease', value)} testID="param-release" />
+            <Stepper label="OSC 1 wave" value={currentParams.osc1Wave} min={1} max={16} step={1} onChange={(value) => changeParam('osc1Wave', value)} testID="param-wave" />
+          </View>
+          <View style={styles.noteLink}>
+            <Ionicons name="save-outline" size={16} color={colors.secondary} />
+            <Text style={[styles.hint, { color: colors.mutedForeground }]}>Save this patch in the Library, then export it in a StompFlow project.</Text>
+          </View>
+        </>
+      ),
+    },
+    {
+      id: 'arpeggiator',
+      title: 'Arpeggiator Engine',
+      children: (
+        <>
+          <View style={styles.parameterGrid}>
+            <Stepper label="Octaves" value={state.arpOctaves} min={1} max={4} step={1} onChange={(arpOctaves) => update({ arpOctaves })} testID="arp-octaves" />
+            <View style={styles.arpMode}>
+              <Text style={[styles.hint, { color: colors.mutedForeground }]}>MODE</Text>
+              <View style={styles.arpButtons}>
+                {['OFF', 'UP', 'DOWN', 'UP/DOWN'].map((mode) => (
+                  <ActionButton key={mode} label={mode} compact secondary={state.arpMode === mode} onPress={() => update({ arpMode: mode })} testID={`arp-mode-${mode}`} />
+                ))}
+              </View>
+            </View>
+          </View>
+          <Text style={[styles.hint, { color: colors.mutedForeground, marginBottom: 8 }]}>RATE</Text>
+          <View style={styles.arpButtons}>
+            {['4n', '8n', '16n', '32n'].map((rate) => (
+              <ActionButton key={rate} label={rate} compact secondary={state.arpRate === rate} onPress={() => update({ arpRate: rate })} testID={`arp-rate-${rate}`} />
+            ))}
+          </View>
+          <ActionButton label={state.arpLatch ? 'LATCH ON' : 'LATCH OFF'} compact secondary={state.arpLatch} onPress={() => update({ arpLatch: !state.arpLatch })} testID="arp-latch" />
+        </>
+      ),
+    },
+  ];
+
   return (
     <StudioScreen
       eyebrow="STOMPFLOW STUDIOS / DW-8000"
       title="Synth"
       subtitle="Play, shape, and save a DW-8000-inspired patch for your StompFlow sessions."
     >
-      <Panel>
-        <SectionTitle trailing={<Tag tone="secondary">8-VOICE ENGINE</Tag>}>Now playing</SectionTitle>
-        <View style={styles.patchHeader}>
-          <View style={styles.patchIdentity}>
-            <Text style={[styles.bankCode, { color: colors.secondary }]}>{state.activePatch.bankCode}</Text>
-            <Text style={[styles.patchName, { color: colors.foreground }]} numberOfLines={1}>{state.activePatch.name}</Text>
-          </View>
-          <Ionicons name="pulse-outline" size={23} color={colors.primary} />
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.patchScroll}>
-          <View style={styles.patchRow}>
-            {patches.map((patch) => {
-              const active = patch.id === state.activePatch.id || patch.bankCode === state.activePatch.bankCode && patch.name === state.activePatch.name;
-              return (
-                <Pressable
-                  key={patch.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Load patch ${patch.bankCode} ${patch.name}`}
-                  accessibilityState={{ selected: active }}
-                  onPress={() => selectPatch(patch)}
-                  testID={`patch-${patch.bankCode}`}
-                  style={({ pressed }) => [
-                    styles.patchChip,
-                    { borderColor: active ? colors.primary : colors.border, backgroundColor: active ? `${colors.primary}24` : colors.muted, opacity: pressed ? 0.72 : 1 },
-                  ]}
-                >
-                  <Text style={[styles.patchChipCode, { color: active ? colors.primary : colors.mutedForeground }]}>{patch.bankCode}</Text>
-                  <Text style={[styles.patchChipName, { color: colors.foreground }]} numberOfLines={1}>{patch.name}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </ScrollView>
-      </Panel>
-
-      <Panel>
-        <SectionTitle trailing={<Tag>TOUCH PERFORMANCE</Tag>}>Keyboard</SectionTitle>
-        <View style={styles.octaveRow}>
-          <Text style={[styles.hint, { color: colors.mutedForeground }]}>Press and hold a key to audition</Text>
-          <View style={styles.octaveButtons}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Lower keyboard octave"
-              disabled={octave <= -2}
-              onPress={() => setOctave((value) => Math.max(-2, value - 1))}
-              style={[styles.octaveButton, { borderColor: colors.border, opacity: octave <= -2 ? 0.4 : 1 }]}
-            ><Text style={[styles.octaveText, { color: colors.foreground }]}>−</Text></Pressable>
-            <Text style={[styles.octaveLabel, { color: colors.secondary }]}>C{4 + octave}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Raise keyboard octave"
-              disabled={octave >= 2}
-              onPress={() => setOctave((value) => Math.min(2, value + 1))}
-              style={[styles.octaveButton, { borderColor: colors.border, opacity: octave >= 2 ? 0.4 : 1 }]}
-            ><Text style={[styles.octaveText, { color: colors.foreground }]}>+</Text></Pressable>
-          </View>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View style={styles.keyboard}>
-            {CHROMATIC_NOTES.map((note, index) => {
-              const isBlack = note.includes('♯');
-              const midi = 60 + octave * 12 + index;
-              return (
-                <Pressable
-                  key={note}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Play ${note}${4 + octave}`}
-                  onPressIn={() => pressKey(midi)}
-                  onPressOut={() => releaseKey(midi)}
-                  onBlur={() => releaseKey(midi)}
-                  testID={`key-${note.replace('♯', 'sharp')}`}
-                  style={({ pressed }) => [
-                    styles.key,
-                    {
-                      backgroundColor: isBlack ? colors.background : colors.foreground,
-                      borderColor: isBlack ? colors.border : colors.border,
-                      transform: [{ translateY: pressed ? 3 : 0 }],
-                    },
-                  ]}
-                >
-                  <Text style={[styles.keyLabel, { color: isBlack ? colors.secondary : colors.background }]}>{note}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </ScrollView>
-        <Text style={[styles.audioNote, { color: colors.mutedForeground }]}>Phone preview uses generated audio notes. Browser preview uses a live Web Audio oscillator.</Text>
-      </Panel>
-
-      <Panel>
-        <SectionTitle>DW-8000 tone controls</SectionTitle>
-        <View style={styles.parameterGrid}>
-          <Stepper label="Cutoff" value={Math.round(currentParams.cutoff)} min={40} max={12000} step={100} suffix=" Hz" onChange={(value) => changeParam('cutoff', value)} testID="param-cutoff" />
-          <Stepper label="Resonance" value={Number(currentParams.resonance.toFixed(1))} min={0} max={15} step={0.5} onChange={(value) => changeParam('resonance', value)} testID="param-resonance" />
-          <Stepper label="OSC blend" value={Math.round(currentParams.oscMix * 100)} min={0} max={100} step={5} suffix="%" onChange={(value) => changeParam('oscMix', value / 100)} testID="param-osc-mix" />
-          <Stepper label="Attack" value={Number(currentParams.ampAttack.toFixed(2))} min={0.005} max={3} step={0.05} suffix=" s" onChange={(value) => changeParam('ampAttack', value)} testID="param-attack" />
-          <Stepper label="Release" value={Number(currentParams.ampRelease.toFixed(2))} min={0.01} max={4} step={0.05} suffix=" s" onChange={(value) => changeParam('ampRelease', value)} testID="param-release" />
-          <Stepper label="OSC 1 wave" value={currentParams.osc1Wave} min={1} max={16} step={1} onChange={(value) => changeParam('osc1Wave', value)} testID="param-wave" />
-        </View>
-        <View style={styles.noteLink}>
-          <Ionicons name="save-outline" size={16} color={colors.secondary} />
-          <Text style={[styles.hint, { color: colors.mutedForeground }]}>Save this patch in the Library, then export it in a StompFlow project.</Text>
-        </View>
-      </Panel>
-
-      <Panel>
-        <SectionTitle>Arpeggiator</SectionTitle>
-        <View style={styles.parameterGrid}>
-          <Stepper label="Octaves" value={state.arpOctaves} min={1} max={4} step={1} onChange={(arpOctaves) => update({ arpOctaves })} testID="arp-octaves" />
-          <View style={styles.arpMode}>
-            <Text style={[styles.hint, { color: colors.mutedForeground }]}>MODE</Text>
-            <View style={styles.arpButtons}>
-              {['OFF', 'UP', 'DOWN', 'UP/DOWN'].map((mode) => (
-                <ActionButton key={mode} label={mode} compact secondary={state.arpMode === mode} onPress={() => update({ arpMode: mode })} testID={`arp-mode-${mode}`} />
-              ))}
-            </View>
-          </View>
-        </View>
-        <Text style={[styles.hint, { color: colors.mutedForeground, marginBottom: 8 }]}>RATE</Text>
-        <View style={styles.arpButtons}>
-          {['4n', '8n', '16n', '32n'].map((rate) => (
-            <ActionButton key={rate} label={rate} compact secondary={state.arpRate === rate} onPress={() => update({ arpRate: rate })} testID={`arp-rate-${rate}`} />
-          ))}
-        </View>
-        <ActionButton label={state.arpLatch ? 'LATCH ON' : 'LATCH OFF'} compact secondary={state.arpLatch} onPress={() => update({ arpLatch: !state.arpLatch })} testID="arp-latch" />
-      </Panel>
+      <RackWorkspace workspaceId="synth" panes={rackPanes} />
     </StudioScreen>
   );
 }

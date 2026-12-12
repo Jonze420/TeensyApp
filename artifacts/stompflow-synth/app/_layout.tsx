@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { Platform, View } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -35,14 +36,25 @@ export default function RootLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
   });
+  const [fontFallbackReady, setFontFallbackReady] = React.useState(false);
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
+    if (fontsLoaded || fontError) return undefined;
+    const fallbackDelay = Platform.OS === 'web' ? 1400 : 5000;
+    const timeout = setTimeout(() => setFontFallbackReady(true), fallbackDelay);
+    return () => clearTimeout(timeout);
   }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded && !fontError) return null;
+  const appReady = fontsLoaded || fontError || fontFallbackReady;
+  useEffect(() => {
+    if (appReady) {
+      SplashScreen.hideAsync();
+    }
+  }, [appReady]);
+
+  if (!appReady) {
+    return <View style={{ flex: 1, backgroundColor: '#090a11' }} />;
+  }
 
   return (
     <SafeAreaProvider>
