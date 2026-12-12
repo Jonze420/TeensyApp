@@ -1,19 +1,21 @@
-# [Project name]
+# StompFlow Synth
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project companion for StompFlow Studios.
 
 ## Run & Operate
 
+- `pnpm --filter @workspace/stompflow-synth run dev` — run the mobile Expo app
 - `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- The mobile synth works without an API or database. `DATABASE_URL` is required only when running database-backed API services.
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
+- Mobile: Expo, React Native, Expo Router
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
@@ -22,23 +24,35 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/stompflow-synth/app/(tabs)/` — Synth, Sequence, Effects, Library, and Projects screens
+- `artifacts/stompflow-synth/constants/studio.ts` — synth parameters and `.420` import/export model
+- `artifacts/stompflow-synth/contexts/StudioContext.tsx` — persisted studio state, patches, and project snapshots
+- `artifacts/stompflow-synth/lib/synth-audio.ts` — browser and phone audio audition
+- `artifacts/api-server/` and `lib/db/` — existing workspace API and database packages
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Keep patches, patterns, settings, and project snapshots on-device with AsyncStorage; the mobile app does not require the API server.
+- Treat the `.420` JSON bundle as the StompFlow Studios interchange format; update its versioned normalizer and exporter together if the format changes.
+- Define feature modules as `RackPaneDefinition` entries; the shared rack owns ordering, collapse, sizing, and local layout persistence so new modules can be added without rebuilding the panel system.
+- Use live Web Audio oscillators in web preview and generated PCM audio files on phones. This audition engine is not a low-latency hardware synth.
+- Project import/export is implemented; direct Teensy BLE/MIDI transport and LOOPZ audio capture are not implemented.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Play an eight-voice DW-8000-inspired patch set from a touch keyboard and adjust the synth and arpeggiator.
+- Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard.
+- Reorder, collapse, and resize rack modules, then detach the piano roll into a movable editor.
+- Store local patches and projects, then import or export `.420` project files and patch-backup JSON.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+_No project-specific user preferences recorded._
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- The live native audition is generated note audio; it does not yet emulate the StompFlow pedalboard or route guitar input.
+- Use `pnpm run typecheck` after changes across the workspace.
 
 ## Pointers
 

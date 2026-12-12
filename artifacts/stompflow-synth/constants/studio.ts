@@ -135,6 +135,14 @@ export type StoredProject = {
   bundle: ProjectBundle;
 };
 
+export type RackPaneSize = 'standard' | 'compact' | 'tall';
+export type RackLayout = {
+  order: string[];
+  collapsed: string[];
+  sizes: Record<string, RackPaneSize>;
+  halfWidth: string[];
+};
+
 export type StudioState = {
   activePatch: Omit<SavedPatch, 'updatedAt' | 'category'>;
   userPatches: SavedPatch[];
@@ -158,6 +166,7 @@ export type StudioState = {
   loopzLevel: number;
   projectName: string;
   savedProjects: StoredProject[];
+  workspaceLayouts: Record<string, RackLayout>;
 };
 
 export const DEFAULT_PARAMS: SynthParams = {
@@ -273,6 +282,7 @@ export function makeInitialState(): StudioState {
     loopzLevel: 85,
     projectName: 'DW8000_HYBRID_SESSION',
     savedProjects: [],
+    workspaceLayouts: {},
   };
 }
 

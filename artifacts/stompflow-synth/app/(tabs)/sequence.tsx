@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ActionButton, Panel, SectionTitle, StatusMessage, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
+import { ActionButton, StatusMessage, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
+import { DetachablePianoRoll, PianoRollDetachAction } from '@/components/DetachablePianoRoll';
+import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
 import { FACTORY_PATTERNS, type SequencerTrack } from '@/constants/studio';
 import { useStudio } from '@/contexts/StudioContext';
 import { startSynthNote, stopSynthNote } from '@/lib/synth-audio';
@@ -19,6 +21,7 @@ export default function SequenceScreen() {
   const colors = useColors();
   const [playing, setPlaying] = useState(false);
   const [playhead, setPlayhead] = useState(-1);
+  const [pianoRollDetached, setPianoRollDetached] = useState(false);
   const stepRef = useRef(0);
   const tracksRef = useRef(state.tracks);
   tracksRef.current = state.tracks;
@@ -71,28 +74,42 @@ export default function SequenceScreen() {
     loadPattern(patterns[(index + 1) % patterns.length]?.id ?? FACTORY_PATTERNS[0].id);
   };
 
-  return (
-    <StudioScreen eyebrow="JAMFLOW AD-202 / 24 PPQN" title="Sequencer" subtitle="Four tracks can loop at different lengths and stay bundled with the active synth patch.">
-      <Panel>
-        <SectionTitle trailing={<Tag tone="secondary">{state.activePatternName}</Tag>}>Arrangement</SectionTitle>
-        <View style={styles.transport}>
-          <ActionButton
-            label={playing ? 'STOP' : 'PLAY'}
-            onPress={() => { setPlaying((value) => !value); stepRef.current = 0; setPlayhead(-1); }}
-            testID="sequence-transport"
-          />
-          <ActionButton label="NEXT PATTERN" secondary onPress={selectNextPattern} compact testID="next-pattern" />
-        </View>
-        <View style={styles.controls}>
-          <Stepper label="Tempo" value={state.bpm} min={40} max={240} step={1} suffix=" BPM" onChange={(bpm) => update({ bpm })} testID="sequence-bpm" />
-          <Stepper label="Swing" value={state.swing} min={0} max={75} step={1} suffix="%" onChange={(swing) => update({ swing })} testID="sequence-swing" />
-        </View>
-        <Text style={[styles.caption, { color: colors.mutedForeground }]}>16th-note grid · independent track lengths · swing {state.swing}%</Text>
-      </Panel>
-
-      {state.tracks.map((track, trackIndex) => (
-        <Panel key={track.id}>
-          <SectionTitle trailing={<Tag tone={track.muted ? 'muted' : 'secondary'}>{track.length} STEPS</Tag>}>{track.name}</SectionTitle>
+  const rackPanes: RackPaneDefinition[] = [
+    {
+      id: 'arrangement',
+      title: 'Arrangement & Transport',
+      trailing: <Tag tone="secondary">{state.activePatternName}</Tag>,
+      children: (
+        <>
+          <View style={styles.transport}>
+            <ActionButton
+              label={playing ? 'STOP' : 'PLAY'}
+              onPress={() => { setPlaying((value) => !value); stepRef.current = 0; setPlayhead(-1); }}
+              testID="sequence-transport"
+            />
+            <ActionButton label="NEXT PATTERN" secondary onPress={selectNextPattern} compact testID="next-pattern" />
+          </View>
+          <View style={styles.controls}>
+            <Stepper label="Tempo" value={state.bpm} min={40} max={240} step={1} suffix=" BPM" onChange={(bpm) => update({ bpm })} testID="sequence-bpm" />
+            <Stepper label="Swing" value={state.swing} min={0} max={75} step={1} suffix="%" onChange={(swing) => update({ swing })} testID="sequence-swing" />
+          </View>
+          <Text style={[styles.caption, { color: colors.mutedForeground }]}>16th-note grid · independent track lengths · swing {state.swing}%</Text>
+        </>
+      ),
+    },
+    {
+      id: 'piano-roll',
+      title: 'Piano Roll',
+      trailing: <Tag tone="secondary">NOTE EDITOR</Tag>,
+      actions: <PianoRollDetachAction detached={pianoRollDetached} onPress={() => setPianoRollDetached((value) => !value)} />,
+      children: <DetachablePianoRoll detached={pianoRollDetached} onDetachedChange={setPianoRollDetached} playing={playing} playhead={playhead} />,
+    },
+    ...state.tracks.map((track, trackIndex): RackPaneDefinition => ({
+      id: `track-${trackIndex + 1}`,
+      title: track.name,
+      trailing: <Tag tone={track.muted ? 'muted' : 'secondary'}>{track.length} STEPS</Tag>,
+      children: (
+        <>
           <View style={styles.trackControls}>
             <Stepper
               label="Loop length"
@@ -142,13 +159,25 @@ export default function SequenceScreen() {
               })}
             </View>
           </ScrollView>
-        </Panel>
-      ))}
-      <Panel>
-        <SectionTitle>Clock &amp; compatibility <Tag>24 PPQN</Tag></SectionTitle>
-        <StatusMessage>Ready to export this four-track arrangement in a StompFlow `.420` project.</StatusMessage>
-        <Text style={[styles.caption, { color: colors.mutedForeground }]}>The export retains each track length, step note, velocity, accent, slide, and probability fields.</Text>
-      </Panel>
+        </>
+      ),
+    })),
+    {
+      id: 'compatibility',
+      title: 'Clock & Compatibility',
+      trailing: <Tag>24 PPQN</Tag>,
+      children: (
+        <>
+          <StatusMessage>Ready to export this four-track arrangement in a StompFlow `.420` project.</StatusMessage>
+          <Text style={[styles.caption, { color: colors.mutedForeground }]}>The export retains each track length, step note, velocity, accent, slide, and probability fields.</Text>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <StudioScreen eyebrow="JAMFLOW AD-202 / 24 PPQN" title="Sequencer" subtitle="Four tracks can loop at different lengths and stay bundled with the active synth patch.">
+      <RackWorkspace workspaceId="sequence" panes={rackPanes} />
     </StudioScreen>
   );
 }

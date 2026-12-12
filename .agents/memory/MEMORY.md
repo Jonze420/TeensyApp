@@ -1,0 +1,1 @@
+- [Modular rack panels](modular-rack-panels.md) — Add future synth modules as independent entries managed by one shared layout system.
