@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ActionButton, SectionTitle, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
@@ -17,6 +17,7 @@ export default function InstrumentScreen() {
   const midi = useMidi();
   const colors = useColors();
   const [octave, setOctave] = useState(0);
+  const [voicePickerOpen, setVoicePickerOpen] = useState(false);
   const heldArpNotes = React.useRef<number[]>([]);
   const arpStep = React.useRef(0);
   const arpDirection = React.useRef(1);
@@ -130,7 +131,7 @@ export default function InstrumentScreen() {
       title: 'Performance Deck',
       children: (
         <>
-          <SectionTitle trailing={<Tag tone="secondary">8-VOICE ENGINE</Tag>}>Now playing</SectionTitle>
+          <SectionTitle trailing={<Tag tone="secondary">{patches.length} PRESETS</Tag>}>Now playing</SectionTitle>
           <View style={styles.patchHeader}>
             <View style={styles.patchIdentity}>
               <Text style={[styles.bankCode, { color: colors.secondary }]}>{state.activePatch.bankCode}</Text>
@@ -138,30 +139,91 @@ export default function InstrumentScreen() {
             </View>
             <Ionicons name="pulse-outline" size={23} color={colors.primary} />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.patchScroll}>
-            <View style={styles.patchRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Select synth voice. Current voice ${state.activePatch.bankCode} ${state.activePatch.name}. ${patches.length} presets available.`}
+            accessibilityHint="Opens the synth voice preset list"
+            accessibilityState={{ expanded: voicePickerOpen }}
+            onPress={() => setVoicePickerOpen(true)}
+            testID="synth-voice-selector"
+            style={({ pressed }) => [
+              styles.voiceSelector,
+              { borderColor: colors.border, backgroundColor: colors.muted, opacity: pressed ? 0.78 : 1 },
+            ]}
+          >
+            <View style={styles.voiceSelectorCopy}>
+              <Text style={[styles.voiceSelectorLabel, { color: colors.mutedForeground }]}>SELECT SYNTH VOICE</Text>
+              <Text style={[styles.voiceSelectorHint, { color: colors.secondary }]}>{patches.length} presets available</Text>
+            </View>
+            <Ionicons name="chevron-down" size={20} color={colors.secondary} />
+          </Pressable>
+          <Modal
+            visible={voicePickerOpen}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setVoicePickerOpen(false)}
+          >
+            <View style={styles.voiceModalRoot}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close synth voice selection"
+                onPress={() => setVoicePickerOpen(false)}
+                style={[StyleSheet.absoluteFill, styles.voiceModalScrim]}
+              />
+              <View
+                accessibilityViewIsModal
+                style={[styles.voiceModalCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+              >
+                <View style={[styles.voiceModalHeader, { borderBottomColor: colors.border }]}>
+                  <View style={styles.voiceModalHeading}>
+                    <Text accessibilityRole="header" style={[styles.voiceModalTitle, { color: colors.foreground }]}>Select synth voice</Text>
+                    <Text style={[styles.voiceModalSubtitle, { color: colors.mutedForeground }]}>{patches.length} presets · factory and saved voices</Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Close synth voice selection"
+                    onPress={() => setVoicePickerOpen(false)}
+                    style={[styles.voiceModalClose, { borderColor: colors.border }]}
+                  >
+                    <Ionicons name="close" size={19} color={colors.foreground} />
+                  </Pressable>
+                </View>
+                <ScrollView
+                  style={styles.voiceList}
+                  contentContainerStyle={styles.voiceListContent}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator
+                >
               {patches.map((patch) => {
                 const active = patch.id === state.activePatch.id || patch.bankCode === state.activePatch.bankCode && patch.name === state.activePatch.name;
                 return (
                   <Pressable
                     key={patch.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`Load patch ${patch.bankCode} ${patch.name}`}
+                    accessibilityLabel={`Select synth voice ${patch.bankCode} ${patch.name}, ${patch.category}`}
                     accessibilityState={{ selected: active }}
-                    onPress={() => selectPatch(patch)}
-                    testID={`patch-${patch.bankCode}`}
+                    onPress={() => {
+                      selectPatch(patch);
+                      setVoicePickerOpen(false);
+                    }}
+                    testID={`voice-option-${patch.bankCode}`}
                     style={({ pressed }) => [
-                      styles.patchChip,
+                      styles.voiceOption,
                       { borderColor: active ? colors.primary : colors.border, backgroundColor: active ? `${colors.primary}24` : colors.muted, opacity: pressed ? 0.72 : 1 },
                     ]}
                   >
-                    <Text style={[styles.patchChipCode, { color: active ? colors.primary : colors.mutedForeground }]}>{patch.bankCode}</Text>
-                    <Text style={[styles.patchChipName, { color: colors.foreground }]} numberOfLines={1}>{patch.name}</Text>
+                    <View style={styles.voiceOptionCopy}>
+                      <Text style={[styles.patchChipCode, { color: active ? colors.primary : colors.mutedForeground }]}>{patch.bankCode} · {patch.category}</Text>
+                      <Text style={[styles.patchChipName, { color: colors.foreground }]} numberOfLines={1}>{patch.name}</Text>
+                    </View>
+                    {active ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
                   </Pressable>
                 );
               })}
+                </ScrollView>
+              </View>
             </View>
-          </ScrollView>
+          </Modal>
           <SectionTitle trailing={<Tag>TOUCH PERFORMANCE</Tag>}>Keyboard</SectionTitle>
           <View style={styles.octaveRow}>
             <Text style={[styles.hint, { color: colors.mutedForeground }]}>Press and hold a key to audition</Text>
@@ -285,9 +347,22 @@ const styles = StyleSheet.create({
   patchIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   bankCode: { fontFamily: 'Inter_700Bold', fontSize: 15, letterSpacing: 1.5 },
   patchName: { flex: 1, fontFamily: 'Inter_700Bold', fontSize: 17 },
-  patchScroll: { marginTop: 14, marginHorizontal: -3 },
-  patchRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 3, paddingBottom: 3 },
-  patchChip: { width: 134, minHeight: 54, borderWidth: 1, borderRadius: 8, padding: 9, justifyContent: 'center', gap: 3 },
+  voiceSelector: { minHeight: 54, borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, marginTop: 13, marginBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  voiceSelectorCopy: { flex: 1, gap: 4 },
+  voiceSelectorLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 0.8 },
+  voiceSelectorHint: { fontFamily: 'Inter_500Medium', fontSize: 12 },
+  voiceModalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  voiceModalScrim: { backgroundColor: 'rgba(0, 0, 0, 0.72)' },
+  voiceModalCard: { width: '100%', maxWidth: 520, maxHeight: '82%', borderWidth: 1, borderRadius: 14, padding: 16 },
+  voiceModalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingBottom: 13, borderBottomWidth: 1 },
+  voiceModalHeading: { flex: 1, gap: 4 },
+  voiceModalTitle: { fontFamily: 'Inter_700Bold', fontSize: 18 },
+  voiceModalSubtitle: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 17 },
+  voiceModalClose: { width: 44, height: 44, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  voiceList: { flexGrow: 0, marginTop: 12 },
+  voiceListContent: { gap: 8, paddingBottom: 2 },
+  voiceOption: { minHeight: 56, borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  voiceOptionCopy: { flex: 1, gap: 4 },
   patchChipCode: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1 },
   patchChipName: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
   octaveRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 12 },
