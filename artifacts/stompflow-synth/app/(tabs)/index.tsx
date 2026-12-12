@@ -61,7 +61,7 @@ export default function InstrumentScreen() {
         }
         const noteNumber = notes[noteIndex];
         activeArpNote.current = noteNumber;
-        startSynthNote(noteNumber, currentParams, 0.72 * (state.masterVolume / 100) * (state.trimGain / 100));
+        startSynthNote(noteNumber, currentParams, 0.72);
         void midi.sendMidiMessage([0x90, noteNumber, 92]);
         arpStep.current += 1;
         const longBeat = arpStep.current % 2 === 0;
@@ -80,10 +80,10 @@ export default function InstrumentScreen() {
       }
       activeArpNote.current = null;
     };
-  }, [state.arpMode, state.arpRate, state.bpm, state.swing, state.arpOctaves, state.activePatch.params, state.masterVolume, state.trimGain, midi.sendMidiMessage]);
+  }, [state.arpMode, state.arpRate, state.bpm, state.swing, state.arpOctaves, state.activePatch.params, midi.sendMidiMessage]);
 
   const playNote = (noteNumber: number) => {
-    startSynthNote(noteNumber, currentParams, 0.78 * (state.masterVolume / 100) * (state.trimGain / 100));
+    startSynthNote(noteNumber, currentParams, 0.78);
     void midi.sendMidiMessage([0x90, noteNumber, 100]);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
