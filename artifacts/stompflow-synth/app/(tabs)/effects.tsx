@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { ActionButton, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
 import { useAudioEngine } from '@/contexts/AudioEngineContext';
@@ -9,6 +10,7 @@ import { useColors } from '@/hooks/useColors';
 
 export default function EffectsScreen() {
   const { state, update } = useStudio();
+  const router = useRouter();
   const audio = useAudioEngine();
   const colors = useColors();
   const toggle = (key: 'odEnabled' | 'chorusEnabled' | 'reverbEnabled') => {
@@ -114,15 +116,18 @@ export default function EffectsScreen() {
     })),
     {
       id: 'loopz-session',
-      title: 'LOOPZ Session',
+      title: 'LOOPZ Looper',
       trailing: <Tag tone="secondary">LOOPZ READY</Tag>,
       children: (
         <>
-          <View style={styles.controls}>
-            <Stepper label="Loop bars" value={state.loopzBars} min={1} max={16} step={1} onChange={(loopzBars) => update({ loopzBars })} testID="loopz-bars" />
-            <Stepper label="Playback level" value={state.loopzLevel} min={0} max={100} step={5} suffix="%" onChange={(loopzLevel) => update({ loopzLevel })} testID="loopz-level" />
-          </View>
-          <Text style={[styles.note, { color: colors.mutedForeground }]}>The project stores LOOPZ bar and playback-level metadata. Audio-loop capture is not included in this build.</Text>
+          <Text style={[styles.note, { color: colors.mutedForeground }]}>Record, overdub, and arrange LOOPZ layers in the dedicated workspace. Loop audio uses the shared pedalboard and exports inside `.420` files.</Text>
+          <ActionButton
+            label="OPEN LOOPZ WORKSPACE"
+            icon={<Ionicons name="disc-outline" size={15} color={colors.primary} />}
+            secondary
+            onPress={() => router.push('/loopz')}
+            testID="open-loopz-workspace"
+          />
         </>
       ),
     },

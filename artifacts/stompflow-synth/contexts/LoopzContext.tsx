@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
+import { useAudioEngine } from '@/contexts/AudioEngineContext';
 import type { LoopzLayerMetadata, LoopzPortableLayer } from '@/constants/studio';
 import { useStudio } from '@/contexts/StudioContext';
 import {
@@ -66,6 +67,7 @@ function validLocalMetadata(value: unknown): value is LoopzLayerMetadata {
     && typeof candidate.muted === 'boolean'
     && Number.isFinite(candidate.filterHz)
     && Number.isFinite(candidate.distortionPct)
+    && (typeof candidate.fadeInPct === 'undefined' || Number.isFinite(candidate.fadeInPct))
     && Number.isFinite(candidate.fadePct)
     && Number.isFinite(candidate.createdAt);
 }
@@ -76,6 +78,7 @@ function createLayerId() {
 
 export function LoopzProvider({ children }: { children: React.ReactNode }) {
   const { state: studio, isHydrated: studioHydrated } = useStudio();
+  const audio = useAudioEngine();
   const [layers, setLayers] = useState<LoopzLayer[]>([]);
   const [phase, setPhase] = useState<LoopzPhase>('standby');
   const [progress, setProgress] = useState(0);
@@ -87,15 +90,20 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
   const captureChunksRef = useRef<Float32Array[]>([]);
   const captureRateRef = useRef(0);
   const keepInputRef = useRef(false);
+  const captureStartPendingRef = useRef(false);
+  const recordingOffsetPctRef = useRef(0);
   const recordingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clockTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingStartRef = useRef(0);
-  const recordingPhaseRef = useRef(0);
-  const recordingDurationRef = useRef(0);
   const playStartRef = useRef(0);
   const generationRef = useRef(0);
   const durationSeconds = loopDurationSeconds(studio.loopzSync ? studio.bpm : studio.loopzBpm, studio.loopzBars);
-  const playbackSettingsRef = useRef({ durationSeconds, levelPct: studio.loopzLevel });
+  const playbackSettingsRef = useRef({
+    durationSeconds,
+    levelPct: studio.loopzLevel,
+    bpm: studio.loopzSync ? studio.bpm : studio.loopzBpm,
+    clickEnabled: studio.loopzClickEnabled,
+  });
 
   useEffect(() => { layersRef.current = layers; }, [layers]);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
@@ -120,7 +128,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
           const bytes = await readLoopAudio(candidate.id);
           if (!bytes) continue;
           const decoded = decodeMonoPcmWav(bytes);
-          restored.push({ ...candidate, sampleRate: decoded.sampleRate, samples: decoded.samples });
+          restored.push({ ...candidate, fadeInPct: Number.isFinite(candidate.fadeInPct) ? candidate.fadeInPct : 0, sampleRate: decoded.sampleRate, samples: decoded.samples });
         }
         if (active) setLayers(restored.slice(0, LOOPZ_MAX_LAYERS));
       } catch (cause) {
@@ -140,6 +148,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     muted: layer.muted,
     filterHz: layer.filterHz,
     distortionPct: layer.distortionPct,
+    fadeInPct: layer.fadeInPct,
     fadePct: layer.fadePct,
   })), []);
 
@@ -184,11 +193,13 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     recordingTimerRef.current = null;
     captureChunksRef.current = [];
     captureRateRef.current = 0;
-    if (phaseRef.current === 'recording' || phaseRef.current === 'overdubbing') {
+    if (captureStartPendingRef.current || phaseRef.current === 'recording' || phaseRef.current === 'overdubbing') {
+      captureStartPendingRef.current = false;
       try { await endLoopCapture(keepInputRef.current); } catch { /* The input may already have stopped. */ }
     }
     setPhase('standby');
     setProgress(0);
+    stopLoopPlayback();
     if (clockTimerRef.current) clearInterval(clockTimerRef.current);
     clockTimerRef.current = null;
     if (message) setError(message);
@@ -236,6 +247,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
         muted: false,
         filterHz: 20_000,
         distortionPct: 0,
+        fadeInPct: 0,
         fadePct: 0,
         createdAt: Date.now(),
         samples,
@@ -256,10 +268,26 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
       await startLoopPlayback(playbackLayers(next), duration, studio.loopzLevel);
       startClock(playStartRef.current, duration, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
     } catch (cause) {
-      setPhase(layersRef.current.length > 0 ? 'standby' : 'standby');
+      if (layersRef.current.length > 0) {
+        try {
+          await startLoopPlayback(playbackLayers(layersRef.current), duration, studio.loopzLevel);
+          playStartRef.current = Date.now();
+          setPhase('playing');
+          startClock(playStartRef.current, duration, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
+        } catch {
+          stopLoopPlayback();
+          setPhase('standby');
+          setProgress(0);
+          if (clockTimerRef.current) clearInterval(clockTimerRef.current);
+          clockTimerRef.current = null;
+        }
+      } else {
+        setPhase('standby');
+        stopLoopPlayback();
+      }
       setError(cause instanceof Error ? cause.message : 'Could not save the recorded layer.');
     }
-  }, [persistMetadata, playbackLayers, startClock, studio.loopzLevel]);
+  }, [persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   const recordLayer = useCallback(async () => {
     if (phaseRef.current === 'recording' || phaseRef.current === 'overdubbing') return;
@@ -269,17 +297,15 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     }
     const duration = loopDurationSeconds(studio.loopzSync ? studio.bpm : studio.loopzBpm, studio.loopzBars);
     const isOverdub = layersRef.current.length > 0 && phaseRef.current === 'playing';
-    const offsetPct = isOverdub ? Math.min(99.9, progress * 100) : 0;
     const attempt = ++generationRef.current;
     captureChunksRef.current = [];
     captureRateRef.current = 0;
-    recordingPhaseRef.current = progress;
-    recordingDurationRef.current = duration;
-    recordingStartRef.current = Date.now();
+    captureStartPendingRef.current = true;
+    keepInputRef.current = audio.inputEnabled;
     setError(null);
     setIsBusy(true);
     try {
-      keepInputRef.current = await beginLoopCapture((samples, sampleRate) => {
+      const keepInput = await beginLoopCapture((samples, sampleRate) => {
         if (attempt !== generationRef.current) return;
         if (!captureRateRef.current) captureRateRef.current = sampleRate;
         if (captureRateRef.current !== sampleRate) {
@@ -289,20 +315,32 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
         }
         captureChunksRef.current.push(samples);
       });
+      keepInputRef.current = keepInput;
+      captureStartPendingRef.current = false;
+      if (attempt !== generationRef.current) {
+        await endLoopCapture(keepInput);
+        return;
+      }
+      recordingOffsetPctRef.current = isOverdub
+        ? Math.min(99.9, ((Date.now() - playStartRef.current) / 1000 / duration) % 1 * 100)
+        : 0;
+      recordingStartRef.current = Date.now();
       setPhase(isOverdub ? 'overdubbing' : 'recording');
-      startClock(recordingStartRef.current, duration, isOverdub ? progress : 0, false, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
+      startClock(recordingStartRef.current, duration, recordingOffsetPctRef.current / 100, false, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
       recordingTimerRef.current = setTimeout(() => {
-        void finishCapture(attempt, duration, offsetPct, keepInputRef.current);
+        void finishCapture(attempt, duration, recordingOffsetPctRef.current, keepInputRef.current);
       }, Math.ceil(duration * 1000));
     } catch (cause) {
+      captureStartPendingRef.current = false;
+      if (attempt !== generationRef.current) return;
       generationRef.current += 1;
-      setPhase(layersRef.current.length > 0 ? 'playing' : 'standby');
+      setPhase(isOverdub ? 'playing' : 'standby');
       setError(cause instanceof Error ? cause.message : 'Could not start audio capture.');
       if (layersRef.current.length > 0) void play();
     } finally {
       setIsBusy(false);
     }
-  }, [abortCapture, finishCapture, play, progress, startClock, studio.bpm, studio.loopzBars, studio.loopzBpm, studio.loopzSync]);
+  }, [abortCapture, audio.inputEnabled, finishCapture, play, startClock, studio.bpm, studio.loopzBars, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzSync]);
 
   const clearLayer = useCallback(async (id: string) => {
     const next = layersRef.current.filter((layer) => layer.id !== id);
@@ -331,7 +369,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsBusy(false);
     }
-  }, [durationSeconds, persistMetadata, playbackLayers, startClock, studio.loopzLevel]);
+  }, [durationSeconds, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   const updateLayer = useCallback((id: string, patch: Partial<LoopzLayerMetadata>) => {
     const next = layersRef.current.map((layer) => layer.id === id ? { ...layer, ...patch, id: layer.id, samples: layer.samples } : layer);
@@ -340,12 +378,14 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     void persistMetadata(next).catch((cause) => {
       setError(cause instanceof Error ? cause.message : 'Could not save LOOPZ layer settings.');
     });
-    if (phaseRef.current === 'playing') {
-      void startLoopPlayback(playbackLayers(next), durationSeconds, studio.loopzLevel).catch((cause) => {
-        setError(cause instanceof Error ? cause.message : 'Could not update LOOPZ playback.');
-      });
+    const shouldRebuildPlayback = !('offsetPct' in patch) || Object.keys(patch).some((key) => key !== 'offsetPct');
+    if (phaseRef.current === 'playing' && shouldRebuildPlayback) {
+      void startLoopPlayback(playbackLayers(next), durationSeconds, studio.loopzLevel).then(() => {
+        playStartRef.current = Date.now();
+        startClock(playStartRef.current, durationSeconds, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
+      }).catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not update LOOPZ playback.'));
     }
-  }, [durationSeconds, persistMetadata, playbackLayers, studio.loopzLevel]);
+  }, [durationSeconds, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   const exportPortableLayers = useCallback(async () => {
     const portable: LoopzPortableLayer[] = [];
@@ -381,8 +421,17 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
       layersRef.current = restored;
       setLayers(restored);
       if (phaseRef.current === 'playing') {
-        if (restored.length > 0) await startLoopPlayback(playbackLayers(restored), durationSeconds, studio.loopzLevel);
-        else stopLoopPlayback();
+        if (restored.length > 0) {
+          await startLoopPlayback(playbackLayers(restored), durationSeconds, studio.loopzLevel);
+          playStartRef.current = Date.now();
+          startClock(playStartRef.current, durationSeconds, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
+        } else {
+          stopLoopPlayback();
+          setPhase('standby');
+          setProgress(0);
+          if (clockTimerRef.current) clearInterval(clockTimerRef.current);
+          clockTimerRef.current = null;
+        }
       }
       setError(null);
     } catch (cause) {
@@ -393,22 +442,35 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsBusy(false);
     }
-  }, [durationSeconds, persistMetadata, playbackLayers, studio.loopzLevel]);
+  }, [durationSeconds, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   useEffect(() => {
     const previous = playbackSettingsRef.current;
-    playbackSettingsRef.current = { durationSeconds, levelPct: studio.loopzLevel };
-    if (phaseRef.current !== 'playing' || (previous.durationSeconds === durationSeconds && previous.levelPct === studio.loopzLevel)) return;
-    void startLoopPlayback(playbackLayers(layersRef.current), durationSeconds, studio.loopzLevel).catch((cause) => {
+    const current = {
+      durationSeconds,
+      levelPct: studio.loopzLevel,
+      bpm: studio.loopzSync ? studio.bpm : studio.loopzBpm,
+      clickEnabled: studio.loopzClickEnabled,
+    };
+    playbackSettingsRef.current = current;
+    if (phaseRef.current !== 'playing'
+      || (previous.durationSeconds === current.durationSeconds
+        && previous.levelPct === current.levelPct
+        && previous.bpm === current.bpm
+        && previous.clickEnabled === current.clickEnabled)) return;
+    void startLoopPlayback(playbackLayers(layersRef.current), durationSeconds, studio.loopzLevel).then(() => {
+      if (phaseRef.current !== 'playing') return;
+      playStartRef.current = Date.now();
+      startClock(playStartRef.current, durationSeconds, 0, true, current.clickEnabled, current.bpm);
+    }).catch((cause) => {
       setError(cause instanceof Error ? cause.message : 'Could not update LOOPZ playback.');
     });
-  }, [durationSeconds, playbackLayers, studio.loopzLevel]);
+  }, [durationSeconds, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   useEffect(() => {
     const handleBackground = () => {
-      if (phaseRef.current === 'recording' || phaseRef.current === 'overdubbing') {
+      if (captureStartPendingRef.current || phaseRef.current === 'recording' || phaseRef.current === 'overdubbing') {
         void abortCapture('Recording stopped when the app went to the background. The incomplete take was discarded.');
-        stopLoopPlayback();
       }
     };
     const subscription = AppState.addEventListener('change', (next) => {

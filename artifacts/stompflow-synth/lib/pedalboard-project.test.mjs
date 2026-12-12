@@ -39,7 +39,7 @@ test('.420 exports LOOPZ timing, click, and embedded layer audio', () => {
   source.loopzBpm = 108;
   source.loopzBars = 4;
   source.loopzClickEnabled = false;
-  const wav = encodeMonoPcmWav(new Float32Array([0, 0.25, -0.25]), 22_050);
+  const wav = encodeMonoPcmWav(new Float32Array(66), 22_050);
   const layers = [{
     id: 'layer-fixture',
     name: 'LOOP 01',
@@ -50,6 +50,7 @@ test('.420 exports LOOPZ timing, click, and embedded layer audio', () => {
     muted: false,
     filterHz: 12_000,
     distortionPct: 15,
+    fadeInPct: 0,
     fadePct: 4,
     createdAt: 1,
     audioBase64: encodeBytesBase64(wav),

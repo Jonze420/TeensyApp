@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
-import type { StudioState } from '@/constants/studio';
 import { LoopzDrawer } from '@/components/LoopzDrawer';
 import { LoopzRingBoard } from '@/components/LoopzRingBoard';
 import { StatusMessage } from '@/components/StudioUI';
@@ -9,11 +8,9 @@ import { useLoopz } from '@/contexts/LoopzContext';
 import { useStudio } from '@/contexts/StudioContext';
 import { useTransport } from '@/contexts/TransportContext';
 import { stopAllSynthNotes } from '@/lib/synth-audio';
-import { useColors } from '@/hooks/useColors';
 
 export function LoopzWorkspace() {
   const router = useRouter();
-  const colors = useColors();
   const { width, height } = useWindowDimensions();
   const { state, update } = useStudio();
   const loopz = useLoopz();
@@ -40,15 +37,12 @@ export function LoopzWorkspace() {
         <StatusMessage>Restoring offline audio layers…</StatusMessage>
       ) : null}
       <LoopzDrawer
-        state={state as StudioState}
+        state={state}
         update={update}
         loopz={loopz}
         onEmergencyStop={() => { void emergencyStop(); }}
         onOpenProjects={() => router.push('/projects')}
       />
-      {loopz.isBusy ? <StatusMessage>Saving local audio…</StatusMessage> : null}
-      {loopz.error && loopz.phase === 'standby' ? <StatusMessage tone="error">{loopz.error}</StatusMessage> : null}
-      <View style={[styles.offlineDot, { backgroundColor: colors.secondary }]} />
     </View>
   );
 }
@@ -56,5 +50,4 @@ export function LoopzWorkspace() {
 const styles = StyleSheet.create({
   workspace: { flex: 1, minHeight: 0, justifyContent: 'space-between' },
   ringArea: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
-  offlineDot: { display: 'none' },
 });
