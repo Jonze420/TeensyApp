@@ -1,208 +1,235 @@
-import type { SynthParams } from '@/constants/studio';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-import { File, Paths } from 'expo-file-system';
+import type { FxState, SynthParams } from '@/constants/studio';
+import { Platform } from 'react-native';
+import {
+  createSynthVoice,
+  releaseSynthVoice,
+  type PedalboardSettings,
+  type SynthVoice,
+} from '@/lib/pedalboard-graph';
+import type { AudioInputDevice, AudioRuntime } from '@/lib/audio-runtime.types';
 
-type AudioRoot = typeof globalThis & {
-  AudioContext?: typeof AudioContext;
-  webkitAudioContext?: typeof AudioContext;
+export type AudioEngineSnapshot = {
+  status: 'idle' | 'ready' | 'error';
+  message: string | null;
+  inputEnabled: boolean;
+  monitoring: boolean;
+  inputs: AudioInputDevice[];
+  selectedInputId: string;
 };
 
-type Voice = { oscillators: OscillatorNode[]; envelope: GainNode };
+const emptySnapshot: AudioEngineSnapshot = {
+  status: 'idle',
+  message: null,
+  inputEnabled: false,
+  monitoring: false,
+  inputs: [],
+  selectedInputId: 'default',
+};
 
-let context: AudioContext | null = null;
-const voices = new Map<number, Voice>();
-const nativeVoices = new Map<number, { player: AudioPlayer; file: File }>();
+let snapshot = { ...emptySnapshot };
+const listeners = new Set<(state: AudioEngineSnapshot) => void>();
 const noteRequests = new Map<number, number>();
-let audioModeReady: Promise<void> | null = null;
+const voices = new Map<number, { voice: SynthVoice; release: number }>();
+const MAX_POLYPHONY = 8;
+let runtime: AudioRuntime | null = null;
+let runtimePromise: Promise<AudioRuntime> | null = null;
+let pedalboardSettings: PedalboardSettings = {
+  busMode: 'SYNTH_ONLY',
+  fx: {
+    odEnabled: true,
+    odDrive: 22,
+    odMix: 30,
+    chorusEnabled: true,
+    chorusRate: 14,
+    chorusMix: 45,
+    reverbEnabled: true,
+    reverbDecay: 24,
+    reverbMix: 28,
+  } as FxState,
+  trimGain: 85,
+  masterVolume: 80,
+};
 
-export function hasRealtimeAudio(): boolean {
-  const root = globalThis as AudioRoot;
-  return Boolean(root.AudioContext || root.webkitAudioContext);
+function publish(patch: Partial<AudioEngineSnapshot>) {
+  snapshot = { ...snapshot, ...patch };
+  for (const listener of listeners) listener(snapshot);
 }
 
-function getContext(): AudioContext | null {
-  if (context) return context;
-  const root = globalThis as AudioRoot;
-  const Constructor = root.AudioContext ?? root.webkitAudioContext;
-  if (!Constructor) return null;
-  context = new Constructor();
-  return context;
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'An unknown audio error occurred.';
 }
 
-function oscillatorType(wave: number): OscillatorType {
-  if (wave === 16 || wave === 3 || wave === 15) return 'sine';
-  if (wave === 2 || wave === 7 || wave === 8) return 'square';
-  if (wave === 4 || wave === 5 || wave === 6 || wave === 9 || wave === 10) return 'triangle';
-  return 'sawtooth';
+function publishError(error: unknown) {
+  publish({ status: 'error', message: getErrorMessage(error) });
 }
 
-export function startBrowserNote(midi: number, params: SynthParams, velocity = 0.8) {
-  const audio = getContext();
-  if (!audio) return false;
-  void audio.resume();
-  stopBrowserNote(midi);
-
-  const now = audio.currentTime;
-  const envelope = audio.createGain();
-  const filter = audio.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = Math.max(80, Math.min(16000, params.cutoff));
-  filter.Q.value = Math.max(0.1, params.resonance);
-  envelope.gain.setValueAtTime(0.0001, now);
-  envelope.gain.exponentialRampToValueAtTime(Math.max(0.03, velocity), now + Math.max(0.005, params.ampAttack));
-  envelope.gain.exponentialRampToValueAtTime(Math.max(0.02, velocity * params.ampSustain), now + Math.max(0.06, params.ampAttack + params.ampDecay));
-  filter.connect(envelope);
-  envelope.connect(audio.destination);
-
-  const fundamental = 440 * Math.pow(2, (midi - 69) / 12);
-  const secondFrequency = fundamental * Math.pow(2, params.osc2Interval / 12) * Math.pow(2, params.osc2Detune / 1200);
-  const oscillators = [params.osc1Wave, params.osc2Wave].map((wave, index) => {
-    const oscillator = audio.createOscillator();
-    oscillator.type = oscillatorType(wave);
-    oscillator.frequency.value = index === 0 ? fundamental : secondFrequency;
-    const mix = audio.createGain();
-    mix.gain.value = index === 0 ? Math.sqrt(1 - params.oscMix) : Math.sqrt(params.oscMix);
-    oscillator.connect(mix);
-    mix.connect(filter);
-    oscillator.start();
-    return oscillator;
-  });
-  voices.set(midi, { oscillators, envelope });
-  return true;
+async function loadRuntime(): Promise<AudioRuntime> {
+  if (runtime) return runtime;
+  runtimePromise ??= (async () => {
+    try {
+      const module = Platform.OS === 'web'
+        ? await import('@/lib/audio-runtime.web')
+        : await import('@/lib/audio-runtime.native');
+      const created = await module.createAudioRuntime(pedalboardSettings);
+      runtime = created;
+      publish({ status: 'ready', message: 'Real-time audio engine is active.' });
+      return created;
+    } catch (error) {
+      runtimePromise = null;
+      const detail = getErrorMessage(error);
+      const message = Platform.OS === 'web'
+        ? detail
+        : `Native real-time audio could not start. Use a custom app build with the audio module; Expo Go does not include it. ${detail}`;
+      const audioError = new Error(message);
+      publishError(audioError);
+      throw audioError;
+    }
+  })();
+  return runtimePromise;
 }
 
-export function stopBrowserNote(midi: number) {
-  const audio = getContext();
-  const voice = voices.get(midi);
-  if (!audio || !voice) return;
-  voices.delete(midi);
-  const now = audio.currentTime;
-  voice.envelope.gain.cancelScheduledValues(now);
-  voice.envelope.gain.setTargetAtTime(0.0001, now, Math.max(0.025, Math.min(0.2, voice.envelope.gain.value || 0.05)));
-  for (const oscillator of voice.oscillators) {
-    try { oscillator.stop(now + 0.5); } catch { /* Already stopped. */ }
-  }
+export function subscribeToAudioEngine(listener: (state: AudioEngineSnapshot) => void) {
+  listeners.add(listener);
+  listener(snapshot);
+  return () => { listeners.delete(listener); };
 }
 
-function renderWave(wave: number, phase: number) {
-  if (wave === 16 || wave === 3 || wave === 15) return Math.sin(phase);
-  if (wave === 2 || wave === 7 || wave === 8) return Math.sin(phase) >= 0 ? 1 : -1;
-  if (wave === 4 || wave === 5 || wave === 6 || wave === 9 || wave === 10) return (2 / Math.PI) * Math.asin(Math.sin(phase));
-  return 2 * (phase / (2 * Math.PI) - Math.floor(phase / (2 * Math.PI) + 0.5));
+export function getAudioEngineSnapshot(): AudioEngineSnapshot {
+  return snapshot;
 }
 
-function makeWav(midi: number, params: SynthParams, velocity: number) {
-  const sampleRate = 22050;
-  const duration = 1.8;
-  const frames = Math.floor(sampleRate * duration);
-  const bytes = new Uint8Array(44 + frames * 2);
-  const view = new DataView(bytes.buffer);
-  const writeText = (offset: number, value: string) => {
-    for (let index = 0; index < value.length; index += 1) bytes[offset + index] = value.charCodeAt(index);
+export function configurePedalboard(settings: {
+  fx: FxState;
+  busMode: 'SYNTH_ONLY' | 'GUITAR_LINE' | 'HYBRID_MIX';
+  trimGain: number;
+  masterVolume: number;
+}) {
+  pedalboardSettings = {
+    busMode: settings.busMode,
+    fx: { ...settings.fx },
+    trimGain: settings.trimGain,
+    masterVolume: settings.masterVolume,
   };
-  writeText(0, 'RIFF');
-  view.setUint32(4, 36 + frames * 2, true);
-  writeText(8, 'WAVE');
-  writeText(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeText(36, 'data');
-  view.setUint32(40, frames * 2, true);
-
-  const baseFrequency = 440 * Math.pow(2, (midi - 69) / 12);
-  const secondFrequency = baseFrequency * Math.pow(2, params.osc2Interval / 12) * Math.pow(2, params.osc2Detune / 1200);
-  const attack = Math.max(0.005, params.ampAttack);
-  const decay = Math.max(0.01, params.ampDecay);
-  const sustain = Math.max(0.08, Math.min(1, params.ampSustain));
-  const releaseStart = 1.35;
-  const cutoff = Math.max(90, Math.min(9000, params.cutoff));
-  const filterCoefficient = 1 - Math.exp((-2 * Math.PI * cutoff) / sampleRate);
-  let phaseA = 0;
-  let phaseB = 0;
-  let filtered = 0;
-  for (let frame = 0; frame < frames; frame += 1) {
-    const time = frame / sampleRate;
-    const envelope = time < attack
-      ? time / attack
-      : time < attack + decay
-        ? 1 - ((1 - sustain) * (time - attack)) / decay
-        : time < releaseStart
-          ? sustain
-          : sustain * Math.max(0, 1 - (time - releaseStart) / (duration - releaseStart));
-    const oscMix = Math.max(0, Math.min(1, params.oscMix));
-    const oscSample = renderWave(params.osc1Wave, phaseA) * Math.sqrt(1 - oscMix) +
-      renderWave(params.osc2Wave, phaseB) * Math.sqrt(oscMix);
-    filtered += filterCoefficient * (oscSample - filtered);
-    const sample = filtered * envelope * Math.max(0, Math.min(1, velocity)) * 0.42;
-    view.setInt16(44 + frame * 2, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true);
-    phaseA += (2 * Math.PI * baseFrequency) / sampleRate;
-    phaseB += (2 * Math.PI * secondFrequency) / sampleRate;
-  }
-  return bytes;
-}
-
-async function startNativeNote(midi: number, params: SynthParams, velocity: number) {
-  const token = (noteRequests.get(midi) ?? 0) + 1;
-  noteRequests.set(midi, token);
-  const file = new File(Paths.cache, `stompflow-note-${midi}-${token}.wav`);
   try {
-    audioModeReady ??= setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' });
-    await audioModeReady;
-    file.create({ overwrite: true });
-    await file.write(makeWav(midi, params, velocity));
-    if (noteRequests.get(midi) !== token) {
-      file.delete();
-      return;
-    }
-    const player = createAudioPlayer(file.uri, { updateInterval: 1000 });
-    player.volume = 0.82;
-    const previous = nativeVoices.get(midi);
-    previous?.player.remove();
-    if (previous?.file.exists) previous.file.delete();
-    while (nativeVoices.size >= 8) {
-      const oldestMidi = nativeVoices.keys().next().value;
-      if (oldestMidi === undefined) break;
-      const oldest = nativeVoices.get(oldestMidi);
-      nativeVoices.delete(oldestMidi);
-      oldest?.player.remove();
-      if (oldest?.file.exists) oldest.file.delete();
-    }
-    nativeVoices.set(midi, { player, file });
-    player.play();
-    setTimeout(() => {
-      const active = nativeVoices.get(midi);
-      if (active?.player === player) {
-        nativeVoices.delete(midi);
-        player.remove();
-        if (file.exists) file.delete();
-      }
-    }, 1900);
+    runtime?.configure(pedalboardSettings);
   } catch (error) {
-    if (file.exists) file.delete();
-    throw error;
+    publishError(error);
   }
 }
 
-export function startSynthNote(midi: number, params: SynthParams, velocity = 0.8) {
-  if (hasRealtimeAudio() && getContext()) return startBrowserNote(midi, params, velocity);
-  void startNativeNote(midi, params, velocity).catch(() => undefined);
+export function startSynthNote(midi: number, params: SynthParams, velocity = 0.8): boolean {
+  const request = (noteRequests.get(midi) ?? 0) + 1;
+  noteRequests.set(midi, request);
+  const previous = voices.get(midi);
+  if (previous && runtime) {
+    releaseSynthVoice(runtime.context, previous.voice, previous.release);
+    voices.delete(midi);
+  }
+
+  void loadRuntime()
+    .then(async (audioRuntime) => {
+      if (noteRequests.get(midi) !== request) return;
+      if (audioRuntime.context.state !== 'running') await audioRuntime.context.resume();
+      if (noteRequests.get(midi) !== request) return;
+      while (voices.size >= MAX_POLYPHONY && !voices.has(midi)) {
+        const oldestMidi = voices.keys().next().value;
+        if (oldestMidi === undefined) break;
+        stopSynthNote(oldestMidi);
+      }
+      const voice = createSynthVoice(audioRuntime.context, audioRuntime.synthInput, midi, params, velocity);
+      voices.set(midi, { voice, release: params.ampRelease });
+    })
+    .catch(() => {
+      // The engine publishes the concrete failure to the shared status panel.
+    });
   return true;
 }
 
 export function stopSynthNote(midi: number) {
-  stopBrowserNote(midi);
   noteRequests.set(midi, (noteRequests.get(midi) ?? 0) + 1);
-  const active = nativeVoices.get(midi);
-  if (!active) return;
-  nativeVoices.delete(midi);
-  active.player.volume = 0;
-  setTimeout(() => {
-    active.player.remove();
-    if (active.file.exists) active.file.delete();
-  }, 60);
+  const active = voices.get(midi);
+  if (!active || !runtime) return;
+  voices.delete(midi);
+  releaseSynthVoice(runtime.context, active.voice, active.release);
+}
+
+export function stopAllSynthNotes() {
+  for (const midi of noteRequests.keys()) noteRequests.set(midi, (noteRequests.get(midi) ?? 0) + 1);
+  if (!runtime) return;
+  for (const [midi, active] of voices) {
+    releaseSynthVoice(runtime.context, active.voice, active.release);
+    voices.delete(midi);
+  }
+}
+
+export async function startLiveInput() {
+  try {
+    const audioRuntime = await loadRuntime();
+    const inputs = await audioRuntime.startInput(snapshot.selectedInputId);
+    publish({
+      status: 'ready',
+      message: inputs.length > 0 ? 'Live input is active. Monitoring remains off until enabled.' : 'Live input is active.',
+      inputEnabled: true,
+      monitoring: false,
+      inputs,
+    });
+  } catch (error) {
+    publishError(error);
+    throw error;
+  }
+}
+
+export async function stopLiveInput() {
+  if (!runtime || !snapshot.inputEnabled) return;
+  try {
+    await runtime.stopInput();
+    publish({
+      status: 'ready',
+      message: 'Live input stopped.',
+      inputEnabled: false,
+      monitoring: false,
+    });
+  } catch (error) {
+    publishError(error);
+    throw error;
+  }
+}
+
+export async function refreshAudioInputs() {
+  try {
+    const audioRuntime = await loadRuntime();
+    const inputs = await audioRuntime.listInputs();
+    publish({ inputs });
+  } catch (error) {
+    publishError(error);
+    throw error;
+  }
+}
+
+export async function selectAudioInput(deviceId: string) {
+  if (!runtime) return;
+  try {
+    const inputs = await runtime.selectInput(deviceId);
+    runtime.setMicrophoneMonitoring(false);
+    publish({ inputs, selectedInputId: deviceId, monitoring: false, message: 'Audio input selected. Monitoring is off.' });
+  } catch (error) {
+    publishError(error);
+    throw error;
+  }
+}
+
+export function setInputMonitoring(enabled: boolean) {
+  if (!runtime || !snapshot.inputEnabled) return;
+  runtime.setMicrophoneMonitoring(enabled);
+  publish({
+    monitoring: enabled,
+    status: 'ready',
+    message: enabled
+      ? 'Input monitoring is on. Use headphones to reduce feedback.'
+      : 'Input monitoring is off.',
+  });
+}
+
+export function hasRealtimeAudio(): boolean {
+  return Platform.OS !== 'web' || typeof globalThis.AudioContext !== 'undefined';
 }

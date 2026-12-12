@@ -27,7 +27,9 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - `artifacts/stompflow-synth/app/(tabs)/` — Synth, Sequence, Effects, Library, and Projects screens
 - `artifacts/stompflow-synth/constants/studio.ts` — synth parameters and `.420` import/export model
 - `artifacts/stompflow-synth/contexts/StudioContext.tsx` — persisted studio state, patches, and project snapshots
-- `artifacts/stompflow-synth/lib/synth-audio.ts` — browser and phone audio audition
+- `artifacts/stompflow-synth/lib/synth-audio.ts` — shared real-time synth, pedalboard, and live-input control
+- `artifacts/stompflow-synth/lib/pedalboard-graph.ts` — shared DSP graph used by the web and native audio runtimes
+- `artifacts/stompflow-synth/contexts/TransportContext.tsx` — global sequencer transport and MIDI-clock synchronization
 - `artifacts/api-server/` and `lib/db/` — existing workspace API and database packages
 
 ## Architecture decisions
@@ -35,7 +37,10 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - Keep patches, patterns, settings, and project snapshots on-device with AsyncStorage; the mobile app does not require the API server.
 - Treat the `.420` JSON bundle as the StompFlow Studios interchange format; update its versioned normalizer and exporter together if the format changes.
 - Define feature modules as `RackPaneDefinition` entries; the shared rack owns ordering, collapse, sizing, and local layout persistence so new modules can be added without rebuilding the panel system.
-- Use live Web Audio oscillators in web preview and generated PCM audio files on phones. This audition engine is not a low-latency hardware synth.
+- Use live Web Audio in the web preview and `react-native-audio-api` in custom iOS/Android builds. Synth and live input share the local trim → overdrive → stereo chorus → reverb → master → limiter graph.
+- Ask for microphone permission only after the user enables live input. Keep input monitoring off by default, stop capture when the app backgrounds, and do not enable background microphone access.
+- Route `SYNTH_ONLY`, `GUITAR_LINE`, and `HYBRID_MIX` through the same signal graph; keep their `.420` serialization and live DSP configuration in sync.
+- Keep master Play/Stop in the shared studio header and route it through the same global sequencer transport shown on the Sequence screen.
 - Use Web MIDI and Web Bluetooth in supported browsers; native USB/BLE-MIDI transport requires a custom Expo native build. Expo Go cannot connect phone MIDI hardware.
 - Keep project import/export within the existing `.420` format. Direct Teensy-compatible MIDI transport is implemented; LOOPZ audio capture is not implemented.
 
@@ -43,7 +48,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 
 - Play an eight-voice DW-8000-inspired patch set from a touch keyboard, choose factory or saved voices from the Synth preset picker, and adjust the synth and arpeggiator.
 - Connect the touch keyboard and 24-PPQN sequencer to Teensy-compatible MIDI over BLE or USB.
-- Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard.
+- Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard with live synth and input processing.
 - Reorder, collapse, and resize rack modules, then detach the piano roll into a movable editor.
 - Store local patches and projects, then import or export `.420` project files and patch-backup JSON.
 
@@ -53,7 +58,8 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 
 ## Gotchas
 
-- The live native audition is generated note audio; it does not yet emulate the StompFlow pedalboard or route guitar input.
+- Native real-time audio requires a custom iOS/Android build; Expo Go does not include the native audio module. The Replit browser preview uses Web Audio and cannot verify device-specific latency or external-interface routing.
+- Microphone capture is local and opt-in. Input monitoring stays off unless the user turns it on; use headphones to reduce feedback.
 - Use `pnpm run typecheck` after changes across the workspace.
 
 ## Pointers

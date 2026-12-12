@@ -1,7 +1,9 @@
 import React, { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { useTransport } from '@/contexts/TransportContext';
 import { useColors } from '@/hooks/useColors';
 
 export function StudioScreen({
@@ -17,6 +19,7 @@ export function StudioScreen({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const transport = useTransport();
   const contentStyle = {
     paddingHorizontal: 18,
     paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : 16,
@@ -31,6 +34,30 @@ export function StudioScreen({
         bottomOffset={24}
         showsVerticalScrollIndicator={false}
       >
+        <View style={[styles.masterTransport, { borderColor: colors.border, backgroundColor: colors.card }]}>
+          <View style={styles.masterTransportCopy}>
+            <Text style={[styles.masterTransportLabel, { color: colors.mutedForeground }]}>MASTER TRANSPORT</Text>
+            <Text style={[styles.masterTransportState, { color: transport.playing ? colors.primary : colors.mutedForeground }]}>
+              {transport.playing ? (transport.externalClockActive ? 'EXT CLOCK' : 'PLAYING') : 'STOPPED'}
+            </Text>
+          </View>
+          <View style={styles.masterTransportActions}>
+            <ActionButton
+              label="PLAY"
+              icon={<Ionicons name="play" size={13} color={colors.primary} />}
+              disabled={transport.playing && !transport.externalClockActive}
+              onPress={transport.play}
+              testID="master-play"
+            />
+            <ActionButton
+              label="STOP"
+              icon={<Ionicons name="stop" size={13} color={colors.destructive} />}
+              destructive
+              onPress={transport.stop}
+              testID="master-stop"
+            />
+          </View>
+        </View>
         <Text style={[styles.eyebrow, { color: colors.secondary }]}>{eyebrow}</Text>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>{title}</Text>
         {subtitle ? <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>{subtitle}</Text> : null}
@@ -158,6 +185,11 @@ export function SheetSpacer() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { flex: 1 },
+  masterTransport: { minHeight: 62, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 18 },
+  masterTransportCopy: { flex: 1, minWidth: 80 },
+  masterTransportLabel: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1.1 },
+  masterTransportState: { fontFamily: 'Inter_700Bold', fontSize: 11, letterSpacing: 0.7, marginTop: 3 },
+  masterTransportActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   eyebrow: { fontFamily: 'Inter_600SemiBold', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase' },
   title: { fontFamily: 'Inter_700Bold', fontSize: 30, lineHeight: 36, marginTop: 6 },
   subtitle: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 21, marginTop: 7, marginBottom: 20 },

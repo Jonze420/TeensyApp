@@ -150,11 +150,9 @@ export function MidiProvider({ children }: { children: React.ReactNode }) {
       const note = message[1];
       const velocity = message[2] ?? 0;
       const patch = studioStateRef.current.activePatch;
-      const gain = (studioStateRef.current.masterVolume / 100) * (studioStateRef.current.trimGain / 100);
-
       if ((status === 0x90 && velocity > 0) && note !== undefined) {
         const noteId = `${channel}:${note}`;
-        if (startSynthNote(note, patch.params, (velocity / 127) * gain)) activeNotesRef.current.add(noteId);
+        if (startSynthNote(note, patch.params, velocity / 127)) activeNotesRef.current.add(noteId);
       } else if ((status === 0x80 || status === 0x90) && note !== undefined) {
         const noteId = `${channel}:${note}`;
         if (activeNotesRef.current.delete(noteId)) stopSynthNote(note);
