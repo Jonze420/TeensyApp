@@ -23,6 +23,10 @@ function NativeTabLayout() {
         <NativeTabs.Trigger.Icon sf={{ default: 'waveform.path', selected: 'waveform.path' }} />
         <NativeTabs.Trigger.Label>Sequence</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="loopz">
+        <NativeTabs.Trigger.Icon sf={{ default: 'waveform', selected: 'waveform' }} />
+        <NativeTabs.Trigger.Label>LOOPZ</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="effects">
         <NativeTabs.Trigger.Icon sf={{ default: 'slider.horizontal.3', selected: 'slider.horizontal.3' }} />
         <NativeTabs.Trigger.Label>Effects</NativeTabs.Trigger.Label>
@@ -79,6 +83,7 @@ function ClassicTabLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Synth', tabBarIcon: ({ focused }) => isIOS ? <SymbolView name="pianokeys" tintColor={focused ? colors.primary : colors.mutedForeground} size={22} /> : <Feather name="music" size={21} color={focused ? colors.primary : colors.mutedForeground} /> }} />
       <Tabs.Screen name="sequence" options={{ title: 'Sequence', tabBarIcon: ({ focused }) => <Feather name="activity" size={21} color={focused ? colors.primary : colors.mutedForeground} /> }} />
+      <Tabs.Screen name="loopz" options={{ title: 'LOOPZ', tabBarIcon: ({ focused }) => <Feather name="disc" size={21} color={focused ? colors.primary : colors.mutedForeground} /> }} />
       <Tabs.Screen name="effects" options={{ title: 'Effects', tabBarIcon: ({ focused }) => <Feather name="sliders" size={21} color={focused ? colors.primary : colors.mutedForeground} /> }} />
       <Tabs.Screen name="library" options={{ title: 'Library', tabBarIcon: ({ focused }) => <Feather name="grid" size={21} color={focused ? colors.primary : colors.mutedForeground} /> }} />
       <Tabs.Screen name="projects" options={{ title: 'Projects', tabBarIcon: ({ focused }) => <Feather name="folder" size={21} color={focused ? colors.primary : colors.mutedForeground} /> }} />

@@ -11,58 +11,77 @@ export function StudioScreen({
   eyebrow,
   subtitle,
   children,
+  scrollable = true,
 }: {
   title: string;
   eyebrow: string;
   subtitle?: string;
   children: ReactNode;
+  scrollable?: boolean;
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const transport = useTransport();
-  const contentStyle = {
-    paddingHorizontal: 18,
-    paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : 16,
-    paddingBottom: Platform.OS === 'web' ? 118 : Math.max(98, insets.bottom + 20),
-  };
+  const header = (
+    <>
+      <View style={[styles.masterTransport, { borderColor: colors.border, backgroundColor: colors.card }, !scrollable && styles.fixedMasterTransport]}>
+        <View style={styles.masterTransportCopy}>
+          <Text style={[styles.masterTransportLabel, { color: colors.mutedForeground }]}>MASTER TRANSPORT</Text>
+          <Text style={[styles.masterTransportState, { color: transport.playing ? colors.primary : colors.mutedForeground }]}>
+            {transport.playing ? (transport.externalClockActive ? 'EXT CLOCK' : 'PLAYING') : 'STOPPED'}
+          </Text>
+        </View>
+        <View style={styles.masterTransportActions}>
+          <ActionButton
+            label="PLAY"
+            icon={<Ionicons name="play" size={13} color={colors.primary} />}
+            disabled={transport.playing && !transport.externalClockActive}
+            onPress={transport.play}
+            testID="master-play"
+          />
+          <ActionButton
+            label="STOP"
+            icon={<Ionicons name="stop" size={13} color={colors.destructive} />}
+            destructive
+            onPress={transport.stop}
+            testID="master-stop"
+          />
+        </View>
+      </View>
+      <Text style={[styles.eyebrow, { color: colors.secondary }]}>{eyebrow}</Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>{title}</Text>
+      {subtitle ? <Text style={[styles.subtitle, { color: colors.mutedForeground }, !scrollable && styles.fixedSubtitle]}>{subtitle}</Text> : null}
+    </>
+  );
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <KeyboardAwareScrollViewCompat
-        style={styles.scroll}
-        contentContainerStyle={contentStyle}
-        keyboardShouldPersistTaps="handled"
-        bottomOffset={24}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={[styles.masterTransport, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <View style={styles.masterTransportCopy}>
-            <Text style={[styles.masterTransportLabel, { color: colors.mutedForeground }]}>MASTER TRANSPORT</Text>
-            <Text style={[styles.masterTransportState, { color: transport.playing ? colors.primary : colors.mutedForeground }]}>
-              {transport.playing ? (transport.externalClockActive ? 'EXT CLOCK' : 'PLAYING') : 'STOPPED'}
-            </Text>
-          </View>
-          <View style={styles.masterTransportActions}>
-            <ActionButton
-              label="PLAY"
-              icon={<Ionicons name="play" size={13} color={colors.primary} />}
-              disabled={transport.playing && !transport.externalClockActive}
-              onPress={transport.play}
-              testID="master-play"
-            />
-            <ActionButton
-              label="STOP"
-              icon={<Ionicons name="stop" size={13} color={colors.destructive} />}
-              destructive
-              onPress={transport.stop}
-              testID="master-stop"
-            />
-          </View>
+      {scrollable ? (
+        <KeyboardAwareScrollViewCompat
+          style={styles.scroll}
+          contentContainerStyle={{
+            paddingHorizontal: 18,
+            paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : 16,
+            paddingBottom: Platform.OS === 'web' ? 118 : Math.max(98, insets.bottom + 20),
+          }}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={24}
+          showsVerticalScrollIndicator={false}
+        >
+          {header}
+          {children}
+        </KeyboardAwareScrollViewCompat>
+      ) : (
+        <View style={{
+          flex: 1,
+          minHeight: 0,
+          paddingHorizontal: 18,
+          paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : 12,
+          paddingBottom: Platform.OS === 'web' ? 88 : Math.max(84, insets.bottom + 10),
+        }}>
+          {header}
+          <View style={styles.fixedBody}>{children}</View>
         </View>
-        <Text style={[styles.eyebrow, { color: colors.secondary }]}>{eyebrow}</Text>
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>{title}</Text>
-        {subtitle ? <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>{subtitle}</Text> : null}
-        {children}
-      </KeyboardAwareScrollViewCompat>
+      )}
     </SafeAreaView>
   );
 }
@@ -185,6 +204,9 @@ export function SheetSpacer() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { flex: 1 },
+  fixedBody: { flex: 1, minHeight: 0 },
+  fixedMasterTransport: { marginBottom: 9 },
+  fixedSubtitle: { marginBottom: 9, fontSize: 12, lineHeight: 17 },
   masterTransport: { minHeight: 62, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 18 },
   masterTransportCopy: { flex: 1, minWidth: 80 },
   masterTransportLabel: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1.1 },

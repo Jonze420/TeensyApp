@@ -1,5 +1,5 @@
 import { createPedalboardGraph, type AudioContextLike, type PedalboardSettings } from '@/lib/pedalboard-graph';
-import type { AudioInputDevice, AudioRuntime } from '@/lib/audio-runtime.types';
+import type { AudioCaptureHandler, AudioInputDevice, AudioRuntime } from '@/lib/audio-runtime.types';
 
 type AudioContextRoot = typeof globalThis & {
   AudioContext?: typeof AudioContext;
@@ -19,6 +19,29 @@ export async function createAudioRuntime(settings: PedalboardSettings): Promise<
   let source: MediaStreamAudioSourceNode | null = null;
   let selectedInputId = 'default';
   let disposed = false;
+  let captureHandler: AudioCaptureHandler | null = null;
+  let captureProcessor: ScriptProcessorNode | null = null;
+
+  const disconnectCaptureProcessor = () => {
+    if (!captureProcessor) return;
+    try { captureProcessor.disconnect(); } catch { /* It may already be disconnected. */ }
+    captureProcessor.onaudioprocess = null;
+    captureProcessor = null;
+  };
+
+  const connectCaptureProcessor = () => {
+    if (!source || !captureHandler || captureProcessor) return;
+    const processor = context.createScriptProcessor(2048, 1, 1);
+    processor.onaudioprocess = (event) => {
+      const output = event.outputBuffer.getChannelData(0);
+      output.fill(0);
+      const input = event.inputBuffer.getChannelData(0);
+      if (captureHandler) captureHandler(input.slice(), context.sampleRate);
+    };
+    source.connect(processor);
+    processor.connect(context.destination);
+    captureProcessor = processor;
+  };
 
   const listInputs = async (): Promise<AudioInputDevice[]> => {
     if (!navigator.mediaDevices?.enumerateDevices) {
@@ -35,6 +58,8 @@ export async function createAudioRuntime(settings: PedalboardSettings): Promise<
 
   const stopInput = async () => {
     graph.setMicrophoneMonitoring(false);
+    captureHandler = null;
+    disconnectCaptureProcessor();
     try { source?.disconnect(); } catch { /* Already disconnected. */ }
     source = null;
     stream?.getTracks().forEach((track) => track.stop());
@@ -57,6 +82,7 @@ export async function createAudioRuntime(settings: PedalboardSettings): Promise<
     selectedInputId = deviceId;
     source = context.createMediaStreamSource(nextStream);
     source.connect(graph.micInput as unknown as AudioNode);
+    connectCaptureProcessor();
     graph.setMicrophoneMonitoring(false);
     await context.resume();
     return listInputs();
@@ -65,11 +91,17 @@ export async function createAudioRuntime(settings: PedalboardSettings): Promise<
   return {
     context: context as unknown as AudioContextLike,
     synthInput: graph.synthInput,
+    loopInput: graph.loopInput,
     configure(nextSettings) {
       graph.configure(nextSettings);
     },
     setMicrophoneMonitoring(enabled) {
       graph.setMicrophoneMonitoring(enabled);
+    },
+    setCaptureHandler(handler) {
+      captureHandler = handler;
+      disconnectCaptureProcessor();
+      connectCaptureProcessor();
     },
     listInputs,
     startInput,

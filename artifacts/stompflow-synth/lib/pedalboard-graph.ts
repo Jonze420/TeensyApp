@@ -49,7 +49,19 @@ export interface ConvolverNodeLike extends AudioNodeLike {
 }
 
 export interface AudioBufferLike {
+  readonly length: number;
+  readonly numberOfChannels: number;
+  readonly sampleRate: number;
   getChannelData(channel: number): Float32Array;
+}
+
+export interface AudioBufferSourceNodeLike extends AudioNodeLike {
+  buffer: AudioBufferLike | null;
+  loop: boolean;
+  loopStart: number;
+  loopEnd: number;
+  start(when?: number, offset?: number, duration?: number): void;
+  stop(when?: number): void;
 }
 
 export interface AudioContextLike {
@@ -66,6 +78,7 @@ export interface AudioContextLike {
   createConvolver(): ConvolverNodeLike;
   createBiquadFilter(): BiquadFilterNodeLike;
   createBuffer(numberOfChannels: number, length: number, sampleRate: number): AudioBufferLike;
+  createBufferSource(): AudioBufferSourceNodeLike;
 }
 
 export interface BiquadFilterNodeLike extends AudioNodeLike {
@@ -159,6 +172,7 @@ function createReverbImpulse(context: AudioContextLike, decay: number): AudioBuf
 export function createPedalboardGraph(context: AudioContextLike, initial: PedalboardSettings) {
   const synthInput = context.createGain();
   const micInput = context.createGain();
+  const loopInput = context.createGain();
   const trim = context.createGain();
 
   const overdriveInput = context.createGain();
@@ -191,8 +205,10 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
 
   synthInput.gain.value = 1;
   micInput.gain.value = 0;
+  loopInput.gain.value = 1;
   synthInput.connect(trim);
   micInput.connect(trim);
+  loopInput.connect(trim);
   trim.connect(overdriveInput);
 
   overdriveInput.connect(overdriveDry);
@@ -278,6 +294,7 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
     context,
     synthInput,
     micInput,
+      loopInput,
     stageInputs,
     stageOutputs,
     controls: {
@@ -303,7 +320,7 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
     dispose() {
       chorusModulator.stop();
       for (const node of [
-        synthInput, micInput, trim,
+        synthInput, micInput, loopInput, trim,
         overdriveInput, overdriveDry, overdriveWet, overdriveShaper, overdriveOutput,
         chorusInput, chorusDry, chorusWetLeft, chorusWetRight, chorusDelayLeft,
         chorusDelayRight, chorusPanLeft, chorusPanRight, chorusModulator,

@@ -5,11 +5,15 @@ export type AudioInputDevice = {
   label: string;
 };
 
+export type AudioCaptureHandler = (samples: Float32Array, sampleRate: number) => void;
+
 export type AudioRuntime = {
   context: AudioContextLike;
   synthInput: GainNodeLike;
+  loopInput: GainNodeLike;
   configure(settings: PedalboardSettings): void;
   setMicrophoneMonitoring(enabled: boolean): void;
+  setCaptureHandler(handler: AudioCaptureHandler | null): void;
   listInputs(): Promise<AudioInputDevice[]>;
   startInput(deviceId?: string): Promise<AudioInputDevice[]>;
   stopInput(): Promise<void>;
