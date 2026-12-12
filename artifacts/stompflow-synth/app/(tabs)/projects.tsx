@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ActionButton, StatusMessage, StudioScreen, Tag } from '@/components/StudioUI';
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
-import { makeProjectBundle } from '@/constants/studio';
+import { applyProjectBundle, makeProjectBundle } from '@/constants/studio';
+import { useLoopz } from '@/contexts/LoopzContext';
 import { useStudio } from '@/contexts/StudioContext';
 import { useColors } from '@/hooks/useColors';
+import { LOOPZ_MAX_PROJECT_BYTES, validatePortableLayers } from '@/lib/loopz-project';
 
 function safeFileName(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'stompflow_session';
@@ -16,6 +18,7 @@ function safeFileName(name: string) {
 
 export default function ProjectsScreen() {
   const { state, update, saveProject, loadProject, deleteProject, importText, storageError } = useStudio();
+  const loopz = useLoopz();
   const colors = useColors();
   const [message, setMessage] = useState('');
   const [isWorking, setIsWorking] = useState(false);
@@ -25,15 +28,20 @@ export default function ProjectsScreen() {
     setIsWorking(true);
     setMessage('');
     try {
-      const bundle = makeProjectBundle(state, projectName);
+      const portableLayers = await loopz.exportPortableLayers();
+      const bundle = makeProjectBundle(state, projectName, portableLayers);
+      const contents = JSON.stringify(bundle, null, 2);
+      if (contents.length > LOOPZ_MAX_PROJECT_BYTES) {
+        throw new Error('This project exceeds the 40 MB .420 file limit. Remove layers or shorten the loop before exporting.');
+      }
       const file = new File(Paths.cache, `${safeFileName(projectName)}.420`);
       file.create({ overwrite: true });
-      await file.write(JSON.stringify(bundle, null, 2));
+      await file.write(contents);
       if (!await Sharing.isAvailableAsync()) {
         throw new Error('File sharing is not available on this device.');
       }
       await Sharing.shareAsync(file.uri, {
-        mimeType: 'application/octet-stream',
+        mimeType: 'application/vnd.stompflow.420+json',
         dialogTitle: `Export ${safeFileName(projectName)}.420`,
       });
       setMessage(`Exported ${safeFileName(projectName)}.420 for StompFlow Studios.`);
@@ -57,12 +65,40 @@ export default function ProjectsScreen() {
         setMessage('Import cancelled.');
         return;
       }
-      const file = new File(result.assets[0].uri);
+      const asset = result.assets[0];
+      if (asset.size && asset.size > LOOPZ_MAX_PROJECT_BYTES) {
+        throw new Error('This .420 file is larger than the 40 MB import limit.');
+      }
+      const file = new File(asset.uri);
       const contents = await file.text();
+      const parsed: unknown = JSON.parse(contents);
+      const project = typeof parsed === 'object' && parsed !== null && 'format' in parsed
+        && (parsed as { format?: unknown }).format === 'stompflow-studios-420';
+      let importedLayers: unknown = undefined;
+      if (project) {
+        applyProjectBundle(state, parsed);
+        const metadata = typeof parsed === 'object' && parsed !== null && 'loopzMetadata' in parsed
+          ? (parsed as { loopzMetadata?: unknown }).loopzMetadata
+          : undefined;
+        if (typeof metadata === 'object' && metadata !== null) {
+          const loopzMetadata = metadata as { hasBuffer?: unknown; layers?: unknown };
+          if (loopzMetadata.hasBuffer === true && !Array.isArray(loopzMetadata.layers)) {
+            throw new Error('This project says it contains LOOPZ audio, but its .420 file has no layer data.');
+          }
+          if (Array.isArray(loopzMetadata.layers)) importedLayers = validatePortableLayers(loopzMetadata.layers);
+        }
+        const layerCount = Array.isArray(importedLayers) ? importedLayers.length : 0;
+        const confirmed = await confirmProjectReplacement(Array.isArray(importedLayers) ? layerCount : null);
+        if (!confirmed) {
+          setMessage('Import cancelled. Your current project and LOOPZ layers were not changed.');
+          return;
+        }
+        if (Array.isArray(importedLayers)) await loopz.replacePortableLayers(importedLayers);
+      }
       const imported = importText(contents);
       setMessage(imported.kind === 'project'
-        ? `Loaded StompFlow project “${result.assets[0].name}”.`
-        : `Imported ${imported.count} patches from ${result.assets[0].name}.`);
+        ? `Loaded StompFlow project “${asset.name}” with ${Array.isArray(importedLayers) ? importedLayers.length : loopz.layers.length} LOOPZ layers.`
+        : `Imported ${imported.count} patches from ${asset.name}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not read this project file.');
     } finally {
@@ -77,6 +113,20 @@ export default function ProjectsScreen() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not save this project.');
     }
+  };
+
+  const confirmProjectReplacement = async (layerCount: number | null) => {
+    const loopzDescription = layerCount === null
+      ? 'This older file has no embedded LOOPZ layers, so existing local audio will stay.'
+      : `${layerCount} LOOPZ audio layer${layerCount === 1 ? '' : 's'} will replace the current layers.`;
+    const description = `This replaces the synth patch, sequence, arpeggiator, pedalboard, and tempo. ${loopzDescription} Export your current .420 first if you want a complete backup.`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') return window.confirm(`Import this .420 project?\n\n${description}`);
+    return await new Promise<boolean>((resolve) => {
+      Alert.alert('Replace current project?', description, [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Import .420', style: 'destructive', onPress: () => resolve(true) },
+      ]);
+    });
   };
 
   const rackPanes: RackPaneDefinition[] = [

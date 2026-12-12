@@ -7,6 +7,9 @@ import {
   type SynthVoice,
 } from '@/lib/pedalboard-graph';
 import type { AudioInputDevice, AudioRuntime } from '@/lib/audio-runtime.types';
+import type { AudioCaptureHandler } from '@/lib/audio-runtime.types';
+import { processLoopLayerSamples } from '@/lib/loopz-project';
+import type { AudioBufferSourceNodeLike, GainNodeLike } from '@/lib/pedalboard-graph';
 
 export type AudioEngineSnapshot = {
   status: 'idle' | 'ready' | 'error';
@@ -33,6 +36,7 @@ const voices = new Map<number, { voice: SynthVoice; release: number }>();
 const MAX_POLYPHONY = 8;
 let runtime: AudioRuntime | null = null;
 let runtimePromise: Promise<AudioRuntime> | null = null;
+const loopSources: Array<{ source: AudioBufferSourceNodeLike; gain: GainNodeLike }> = [];
 let pedalboardSettings: PedalboardSettings = {
   busMode: 'SYNTH_ONLY',
   fx: {
@@ -192,6 +196,90 @@ export async function stopLiveInput() {
   } catch (error) {
     publishError(error);
     throw error;
+  }
+}
+
+export async function beginLoopCapture(handler: AudioCaptureHandler): Promise<boolean> {
+  const wasAlreadyEnabled = snapshot.inputEnabled;
+  try {
+    const audioRuntime = await loadRuntime();
+    audioRuntime.setCaptureHandler(handler);
+    if (!wasAlreadyEnabled) await startLiveInput();
+    return wasAlreadyEnabled;
+  } catch (error) {
+    runtime?.setCaptureHandler(null);
+    throw error;
+  }
+}
+
+export async function endLoopCapture(keepInputEnabled: boolean) {
+  runtime?.setCaptureHandler(null);
+  if (!keepInputEnabled) await stopLiveInput();
+}
+
+export type LoopPlaybackLayer = {
+  samples: Float32Array;
+  sampleRate: number;
+  offsetPct: number;
+  volumePct: number;
+  muted: boolean;
+  filterHz: number;
+  distortionPct: number;
+  fadePct: number;
+};
+
+export async function startLoopPlayback(layers: LoopPlaybackLayer[], loopSeconds: number, levelPct: number) {
+  stopLoopPlayback();
+  if (layers.length === 0) return;
+  const audioRuntime = await loadRuntime();
+  if (audioRuntime.context.state !== 'running') await audioRuntime.context.resume();
+  const startAt = audioRuntime.context.currentTime + 0.05;
+  const level = Math.max(0, Math.min(100, levelPct)) / 100;
+  for (const layer of layers) {
+    if (!layer.samples.length || layer.muted || layer.volumePct <= 0) continue;
+    const samples = processLoopLayerSamples(layer.samples, layer.sampleRate, layer);
+    const buffer = audioRuntime.context.createBuffer(1, samples.length, layer.sampleRate);
+    buffer.getChannelData(0).set(samples);
+    const source = audioRuntime.context.createBufferSource();
+    const gain = audioRuntime.context.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = 0;
+    source.loopEnd = loopSeconds;
+    gain.gain.value = level * Math.max(0, Math.min(100, layer.volumePct)) / 100;
+    source.connect(gain);
+    gain.connect(audioRuntime.loopInput);
+    source.start(startAt + loopSeconds * (Math.max(0, Math.min(100, layer.offsetPct)) / 100));
+    loopSources.push({ source, gain });
+  }
+}
+
+export async function playMetronomeTick(accent = false) {
+  const audioRuntime = await loadRuntime();
+  if (audioRuntime.context.state !== 'running') await audioRuntime.context.resume();
+  const now = audioRuntime.context.currentTime;
+  const oscillator = audioRuntime.context.createOscillator();
+  const envelope = audioRuntime.context.createGain();
+  oscillator.type = 'sine';
+  oscillator.frequency.value = accent ? 1320 : 880;
+  envelope.gain.setValueAtTime?.(0.0001, now);
+  envelope.gain.exponentialRampToValueAtTime?.(accent ? 0.18 : 0.12, now + 0.004);
+  envelope.gain.exponentialRampToValueAtTime?.(0.0001, now + 0.055);
+  oscillator.connect(envelope);
+  envelope.connect(audioRuntime.loopInput);
+  oscillator.start(now);
+  oscillator.stop(now + 0.06);
+  setTimeout(() => {
+    try { oscillator.disconnect(); } catch { /* The tick has already ended. */ }
+    try { envelope.disconnect(); } catch { /* The tick has already ended. */ }
+  }, 80);
+}
+
+export function stopLoopPlayback() {
+  for (const { source, gain } of loopSources.splice(0)) {
+    try { source.stop(); } catch { /* The source may already have stopped. */ }
+    try { source.disconnect(); } catch { /* The platform may have disconnected it. */ }
+    try { gain.disconnect(); } catch { /* The platform may have disconnected it. */ }
   }
 }
 

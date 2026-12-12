@@ -5,6 +5,7 @@ import {
   makeInitialState,
   makeProjectBundle,
 } from '../constants/studio.ts';
+import { encodeBytesBase64, encodeMonoPcmWav } from './loopz-project.ts';
 
 test('.420 exports and restores live pedalboard values', () => {
   const source = makeInitialState();
@@ -30,4 +31,37 @@ test('.420 exports and restores live pedalboard values', () => {
   assert.equal(restored.masterVolume, 37);
   assert.equal(restored.busMode, 'HYBRID_MIX');
   assert.deepEqual(restored.fx, source.fx);
+});
+
+test('.420 exports LOOPZ timing, click, and embedded layer audio', () => {
+  const source = makeInitialState();
+  source.loopzSync = false;
+  source.loopzBpm = 108;
+  source.loopzBars = 4;
+  source.loopzClickEnabled = false;
+  const wav = encodeMonoPcmWav(new Float32Array([0, 0.25, -0.25]), 22_050);
+  const layers = [{
+    id: 'layer-fixture',
+    name: 'LOOP 01',
+    durationMs: 3,
+    sampleRate: 22_050,
+    offsetPct: 22,
+    volumePct: 80,
+    muted: false,
+    filterHz: 12_000,
+    distortionPct: 15,
+    fadePct: 4,
+    createdAt: 1,
+    audioBase64: encodeBytesBase64(wav),
+  }];
+  const bundle = makeProjectBundle(source, 'LOOPZ ROUNDTRIP', layers);
+  const restored = applyProjectBundle(makeInitialState(), bundle);
+
+  assert.equal(bundle.loopzMetadata.hasBuffer, true);
+  assert.equal(bundle.loopzMetadata.bpm, 108);
+  assert.equal(bundle.loopzMetadata.clickEnabled, false);
+  assert.equal(bundle.loopzMetadata.layers[0].audioBase64, layers[0].audioBase64);
+  assert.equal(restored.loopzBpm, 108);
+  assert.equal(restored.loopzBars, 4);
+  assert.equal(restored.loopzClickEnabled, false);
 });

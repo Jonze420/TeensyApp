@@ -16,6 +16,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StudioProvider } from '@/contexts/StudioContext';
 import { AudioEngineProvider } from '@/contexts/AudioEngineContext';
+import { LoopzProvider } from '@/contexts/LoopzContext';
 import { MidiProvider } from '@/contexts/MidiContext';
 import { TransportProvider } from '@/contexts/TransportContext';
 
@@ -65,15 +66,17 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <StudioProvider>
             <AudioEngineProvider>
-              <MidiProvider>
-                <TransportProvider>
-                  <GestureHandlerRootView>
-                    <KeyboardProvider>
-                      <RootLayoutNav />
-                    </KeyboardProvider>
-                  </GestureHandlerRootView>
-                </TransportProvider>
-              </MidiProvider>
+              <LoopzProvider>
+                <MidiProvider>
+                  <TransportProvider>
+                    <GestureHandlerRootView>
+                      <KeyboardProvider>
+                        <RootLayoutNav />
+                      </KeyboardProvider>
+                    </GestureHandlerRootView>
+                  </TransportProvider>
+                </MidiProvider>
+              </LoopzProvider>
             </AudioEngineProvider>
           </StudioProvider>
         </QueryClientProvider>

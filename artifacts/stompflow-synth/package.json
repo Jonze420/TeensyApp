@@ -9,6 +9,7 @@
     "serve": "node server/serve.js",
     "test:midi": "node --experimental-strip-types --test lib/midi-protocol.test.mjs",
     "test:audio": "node --experimental-strip-types --test lib/pedalboard-graph.test.mjs lib/pedalboard-project.test.mjs",
+    "test:loopz": "node --experimental-strip-types --test lib/loopz-project.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

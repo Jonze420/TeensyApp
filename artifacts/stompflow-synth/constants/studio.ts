@@ -61,6 +61,24 @@ export type SavedPattern = {
   updatedAt: number;
 };
 
+export type LoopzLayerMetadata = {
+  id: string;
+  name: string;
+  durationMs: number;
+  sampleRate: number;
+  offsetPct: number;
+  volumePct: number;
+  muted: boolean;
+  filterHz: number;
+  distortionPct: number;
+  fadePct: number;
+  createdAt: number;
+};
+
+export type LoopzPortableLayer = LoopzLayerMetadata & {
+  audioBase64: string;
+};
+
 export type FxState = {
   odEnabled: boolean;
   odDrive: number;
@@ -114,9 +132,12 @@ export type ProjectBundle = {
   };
   loopzMetadata: {
     bars: number;
+    bpm: number;
     playbackLevelPct: number;
+    clickEnabled: boolean;
     hasBuffer: boolean;
     state: string;
+    layers: LoopzPortableLayer[];
   };
   midiCcMap: Record<string, string>;
   uiConfig: {
@@ -163,6 +184,8 @@ export type StudioState = {
   masterVolume: number;
   fx: FxState;
   loopzBars: number;
+  loopzBpm: number;
+  loopzClickEnabled: boolean;
   loopzLevel: number;
   projectName: string;
   savedProjects: StoredProject[];
@@ -279,6 +302,8 @@ export function makeInitialState(): StudioState {
     masterVolume: 80,
     fx: { ...DEFAULT_FX },
     loopzBars: 2,
+    loopzBpm: 90,
+    loopzClickEnabled: true,
     loopzLevel: 85,
     projectName: 'DW8000_HYBRID_SESSION',
     savedProjects: [],
@@ -286,7 +311,11 @@ export function makeInitialState(): StudioState {
   };
 }
 
-export function makeProjectBundle(state: StudioState, projectName = state.projectName): ProjectBundle {
+export function makeProjectBundle(
+  state: StudioState,
+  projectName = state.projectName,
+  loopzLayers: LoopzPortableLayer[] = [],
+): ProjectBundle {
   return {
     format: 'stompflow-studios-420',
     version: '4.2.0',
@@ -331,9 +360,12 @@ export function makeProjectBundle(state: StudioState, projectName = state.projec
     },
     loopzMetadata: {
       bars: state.loopzBars,
+      bpm: state.loopzSync ? state.bpm : state.loopzBpm,
       playbackLevelPct: state.loopzLevel,
-      hasBuffer: false,
-      state: 'STANDBY',
+      clickEnabled: state.loopzClickEnabled,
+      hasBuffer: loopzLayers.length > 0,
+      state: loopzLayers.length > 0 ? 'READY' : 'STANDBY',
+      layers: loopzLayers,
     },
     midiCcMap: {
       cc1: 'mgPitchDepth',
@@ -433,6 +465,8 @@ export function applyProjectBundle(current: StudioState, input: unknown): Studio
     masterVolume: boundedNumber(pedalboard.masterVolPct, current.masterVolume, 0, 100),
     fx: { ...current.fx, ...fxChain } as FxState,
     loopzBars: boundedNumber(loopzMetadata.bars, current.loopzBars, 1, 16),
+    loopzBpm: boundedNumber(loopzMetadata.bpm, current.loopzBpm, 40, 240),
+    loopzClickEnabled: typeof loopzMetadata.clickEnabled === 'boolean' ? loopzMetadata.clickEnabled : current.loopzClickEnabled,
     loopzLevel: boundedNumber(loopzMetadata.playbackLevelPct, current.loopzLevel, 0, 100),
   };
 }
