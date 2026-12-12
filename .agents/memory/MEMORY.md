@@ -1,1 +1,2 @@
 - [Modular rack panels](modular-rack-panels.md) — Add future synth modules as independent entries managed by one shared layout system.
+- [LOOPZ reference permission](loopz-reference.md) — The user authorized adapting the linked StompFlow LOOPZ app's branding and interaction design.
