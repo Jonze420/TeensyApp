@@ -75,7 +75,10 @@ The ZIP bridge uses different UUIDs and must not be used as the transport contra
 - Added pure BLE-MIDI timestamp packet encoding/decoding and tests for timestamps, running status, note/CC/clock data, invalid packets, and CC scaling.
 - Configured native BLE permission/build plugin; `react-native-midi-api` supplies USB-MIDI and browser Web MIDI, while `react-native-ble-manager` supplies native BLE-MIDI.
 - Expo Go does not contain the native modules; the app shows that a custom native build is required for phone hardware support.
-- Typecheck and five protocol tests passed before the latest UI/status refinements; final verification is still required.
+- Added a Synth voice picker that lists all eight factory presets plus saved user patches, shows the active preset, and applies the selection to the live patch/MIDI output.
+- The picker uses a labeled button, expanded state, selectable options, a close control, and a scrollable modal list with touch-sized targets.
+- Full workspace typecheck, five BLE-MIDI protocol tests, Expo export for iOS/Android/Web, and diff whitespace checks passed.
+- Phone and desktop previews show the Synth rack and voice selector; the preview screenshot cannot interact with the modal, so its open/select flow was verified by implementation review and the successful platform builds, not by a live click test.
 - No physical Teensy or USB/BLE-MIDI adapter is available for validation in this workspace.
 
 ### Protocol implementation snippet
@@ -87,4 +90,16 @@ return [
   0x80 | (timestamp & 0x7f),
   ...message,
 ];
+```
+
+### Voice picker implementation snippet
+
+```tsx
+<Pressable
+  accessibilityRole="button"
+  accessibilityState={{ expanded: voicePickerOpen }}
+  onPress={() => setVoicePickerOpen(true)}
+>
+  <Text>Select synth voice</Text>
+</Pressable>
 ```

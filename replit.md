@@ -41,7 +41,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 
 ## Product
 
-- Play an eight-voice DW-8000-inspired patch set from a touch keyboard and adjust the synth and arpeggiator.
+- Play an eight-voice DW-8000-inspired patch set from a touch keyboard, choose factory or saved voices from the Synth preset picker, and adjust the synth and arpeggiator.
 - Connect the touch keyboard and 24-PPQN sequencer to Teensy-compatible MIDI over BLE or USB.
 - Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard.
 - Reorder, collapse, and resize rack modules, then detach the piano roll into a movable editor.
