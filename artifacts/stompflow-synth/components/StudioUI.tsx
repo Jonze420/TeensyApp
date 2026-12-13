@@ -1,10 +1,25 @@
-import React, { ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { ReactNode, useState } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useTransport } from '@/contexts/TransportContext';
+import { useLoopz } from '@/contexts/LoopzContext';
 import { useColors } from '@/hooks/useColors';
+
+const QUICK_LINKS: Array<{
+  label: string;
+  route: Href;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+}> = [
+  { label: 'Synth', route: '/', icon: 'musical-notes-outline' },
+  { label: 'Sequence', route: '/sequence', icon: 'pulse-outline' },
+  { label: 'LOOPZ', route: '/loopz', icon: 'disc-outline' },
+  { label: 'Effects', route: '/effects', icon: 'options-outline' },
+  { label: 'Library', route: '/library', icon: 'grid-outline' },
+  { label: 'Projects', route: '/projects', icon: 'folder-outline' },
+];
 
 export function StudioScreen({
   title,
@@ -21,53 +36,34 @@ export function StudioScreen({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const transport = useTransport();
-  const header = (
+  const screenHeading = (
     <>
-      <View style={[styles.masterTransport, { borderColor: colors.border, backgroundColor: colors.card }, !scrollable && styles.fixedMasterTransport]}>
-        <View style={styles.masterTransportCopy}>
-          <Text style={[styles.masterTransportLabel, { color: colors.mutedForeground }]}>MASTER TRANSPORT</Text>
-          <Text style={[styles.masterTransportState, { color: transport.playing ? colors.primary : colors.mutedForeground }]}>
-            {transport.playing ? (transport.externalClockActive ? 'EXT CLOCK' : 'PLAYING') : 'STOPPED'}
-          </Text>
-        </View>
-        <View style={styles.masterTransportActions}>
-          <ActionButton
-            label="PLAY"
-            icon={<Ionicons name="play" size={13} color={colors.primary} />}
-            disabled={transport.playing && !transport.externalClockActive}
-            onPress={transport.play}
-            testID="master-play"
-          />
-          <ActionButton
-            label="STOP"
-            icon={<Ionicons name="stop" size={13} color={colors.destructive} />}
-            destructive
-            onPress={transport.stop}
-            testID="master-stop"
-          />
-        </View>
-      </View>
       <Text style={[styles.eyebrow, { color: colors.secondary }]}>{eyebrow}</Text>
       <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>{title}</Text>
-      {subtitle ? <Text style={[styles.subtitle, { color: colors.mutedForeground }, !scrollable && styles.fixedSubtitle]}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>{subtitle}</Text> : null}
     </>
   );
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={{
+        paddingHorizontal: 18,
+        paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : 10,
+      }}>
+        <MasterTransportBar />
+      </View>
       {scrollable ? (
         <KeyboardAwareScrollViewCompat
           style={styles.scroll}
           contentContainerStyle={{
             paddingHorizontal: 18,
-            paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : 16,
+            paddingTop: Platform.OS === 'web' ? 12 : 10,
             paddingBottom: Platform.OS === 'web' ? 118 : Math.max(98, insets.bottom + 20),
           }}
           keyboardShouldPersistTaps="handled"
           bottomOffset={24}
           showsVerticalScrollIndicator={false}
         >
-          {header}
+          {screenHeading}
           {children}
         </KeyboardAwareScrollViewCompat>
       ) : (
@@ -75,14 +71,221 @@ export function StudioScreen({
           flex: 1,
           minHeight: 0,
           paddingHorizontal: 18,
-          paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : 12,
+          paddingTop: Platform.OS === 'web' ? 12 : 10,
           paddingBottom: Platform.OS === 'web' ? 88 : Math.max(84, insets.bottom + 10),
         }}>
-          {header}
+          {screenHeading}
           <View style={styles.fixedBody}>{children}</View>
         </View>
       )}
     </SafeAreaView>
+  );
+}
+
+function MasterTransportBar() {
+  const colors = useColors();
+  const transport = useTransport();
+  const loopz = useLoopz();
+  const router = useRouter();
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
+  const isRecording = loopz.phase === 'recording' || loopz.phase === 'overdubbing';
+  const captureActive = isRecording || loopz.isBusy;
+  const isRunning = transport.playing || loopz.phase === 'playing';
+  const statusColor = captureActive ? colors.destructive : isRunning ? colors.primary : colors.mutedForeground;
+  const statusLabel = captureActive ? 'REC' : isRunning ? 'RUN' : 'IDLE';
+
+  const playAll = () => {
+    transport.play();
+    if (loopz.layers.length > 0 && !captureActive) void loopz.play();
+  };
+  const finishStopAll = () => {
+    transport.stop();
+    void loopz.stop();
+    setStopConfirmOpen(false);
+  };
+  const stopAll = () => {
+    if (captureActive) {
+      setStopConfirmOpen(true);
+      return;
+    }
+    finishStopAll();
+  };
+  const actions: Array<{
+    label: string;
+    accessibilityLabel: string;
+    icon: React.ComponentProps<typeof Ionicons>['name'];
+    color: string;
+    onPress: () => void;
+    disabled?: boolean;
+    testID: string;
+  }> = [
+    {
+      label: 'PLAY ALL',
+      accessibilityLabel: 'Play all',
+      icon: 'play',
+      color: colors.primary,
+      onPress: playAll,
+      disabled: transport.playing && !transport.externalClockActive,
+      testID: 'master-play-all',
+    },
+    {
+      label: 'STOP ALL',
+      accessibilityLabel: 'Stop all',
+      icon: 'stop',
+      color: colors.destructive,
+      onPress: stopAll,
+      testID: 'master-stop-all',
+    },
+    {
+      label: isRecording ? 'REC…' : 'RECORD',
+      accessibilityLabel: isRecording ? 'Recording LOOPZ layer' : 'Record LOOPZ layer',
+      icon: 'radio-button-on-outline',
+      color: colors.destructive,
+      onPress: () => { void loopz.recordLayer(); },
+      disabled: !loopz.isHydrated || loopz.isBusy || isRecording,
+      testID: 'master-record',
+    },
+    {
+      label: 'OPTIONS',
+      accessibilityLabel: 'Open quick navigation options',
+      icon: 'grid-outline',
+      color: colors.secondary,
+      onPress: () => setOptionsOpen(true),
+      testID: 'master-options',
+    },
+  ];
+
+  return (
+    <>
+      <View
+        accessibilityLabel={`Studio status: ${statusLabel}${transport.externalClockActive ? ', external MIDI clock' : ''}`}
+        accessibilityRole="text"
+        style={[styles.masterTransport, { borderColor: colors.border, backgroundColor: colors.card }]}
+      >
+        <View style={styles.masterTransportCopy}>
+          <View style={[styles.transportStatusDot, { backgroundColor: statusColor }]} />
+          <Text accessibilityLiveRegion="polite" style={[styles.masterTransportState, { color: statusColor }]} numberOfLines={1}>{statusLabel}</Text>
+        </View>
+        <View style={styles.masterTransportActions}>
+          {actions.map((action) => (
+            <Pressable
+              key={action.testID}
+              accessibilityRole="button"
+              accessibilityLabel={action.accessibilityLabel}
+              accessibilityState={{ disabled: action.disabled, busy: action.testID === 'master-record' && loopz.isBusy }}
+              disabled={action.disabled}
+              onPress={action.onPress}
+              testID={action.testID}
+              style={({ pressed }) => [
+                styles.transportAction,
+                { borderColor: `${action.color}99`, backgroundColor: `${action.color}18`, opacity: action.disabled ? 0.42 : pressed ? 0.68 : 1 },
+              ]}
+            >
+              <Ionicons name={action.icon} size={14} color={action.color} />
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.transportActionLabel, { color: action.color }]}>{action.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      <Modal
+        visible={optionsOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOptionsOpen(false)}
+      >
+        <View style={[styles.optionsOverlay, { backgroundColor: `${colors.background}E8` }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close quick navigation"
+            onPress={() => setOptionsOpen(false)}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            accessibilityViewIsModal
+            style={[styles.optionsCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <View style={styles.optionsHeader}>
+              <View style={styles.optionsHeaderCopy}>
+                <Text accessibilityRole="header" style={[styles.optionsTitle, { color: colors.foreground }]}>QUICK NAVIGATION</Text>
+                <Text style={[styles.optionsSubtitle, { color: colors.mutedForeground }]}>Open a studio workspace</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close quick navigation"
+                onPress={() => setOptionsOpen(false)}
+                testID="close-quick-navigation"
+                style={[styles.optionsClose, { borderColor: colors.border }]}
+              >
+                <Ionicons name="close" size={19} color={colors.foreground} />
+              </Pressable>
+            </View>
+            <View style={styles.quickLinkGrid}>
+              {QUICK_LINKS.map((link) => (
+                <Pressable
+                  key={link.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${link.label}`}
+                  onPress={() => {
+                    setOptionsOpen(false);
+                    router.push(link.route);
+                  }}
+                  testID={`quick-navigation-${link.label.toLowerCase()}`}
+                  style={({ pressed }) => [
+                    styles.quickLink,
+                    { borderColor: colors.border, backgroundColor: colors.muted, opacity: pressed ? 0.7 : 1 },
+                  ]}
+                >
+                  <Ionicons name={link.icon} size={18} color={colors.secondary} />
+                  <Text style={[styles.quickLinkLabel, { color: colors.foreground }]}>{link.label}</Text>
+                  <Ionicons name="chevron-forward" size={15} color={colors.mutedForeground} />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={stopConfirmOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setStopConfirmOpen(false)}
+      >
+        <View style={[styles.optionsOverlay, { backgroundColor: `${colors.background}E8` }]}>
+          <View
+            accessibilityViewIsModal
+            style={[styles.optionsCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <Text accessibilityRole="header" style={[styles.optionsTitle, { color: colors.foreground }]}>Stop all and discard this take?</Text>
+            <Text style={[styles.optionsSubtitle, styles.stopConfirmationCopy, { color: colors.mutedForeground }]}>
+              The unfinished LOOPZ recording will be discarded. Existing layers will stay saved.
+            </Text>
+            <View style={styles.stopConfirmationActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Keep recording"
+                onPress={() => setStopConfirmOpen(false)}
+                testID="keep-loopz-recording"
+                style={[styles.confirmationButton, { borderColor: colors.border, backgroundColor: colors.muted }]}
+              >
+                <Text style={[styles.quickLinkLabel, { color: colors.foreground }]}>KEEP RECORDING</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Stop all and discard the unfinished take"
+                onPress={finishStopAll}
+                testID="confirm-stop-all"
+                style={[styles.confirmationButton, { borderColor: `${colors.destructive}99`, backgroundColor: `${colors.destructive}18` }]}
+              >
+                <Text style={[styles.quickLinkLabel, { color: colors.destructive }]}>STOP + DISCARD</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -211,13 +414,26 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { flex: 1 },
   fixedBody: { flex: 1, minHeight: 0 },
-  fixedMasterTransport: { marginBottom: 9 },
-  fixedSubtitle: { marginBottom: 9, fontSize: 12, lineHeight: 17 },
-  masterTransport: { minHeight: 62, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 18 },
-  masterTransportCopy: { flex: 1, minWidth: 80 },
-  masterTransportLabel: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1.1 },
-  masterTransportState: { fontFamily: 'Inter_700Bold', fontSize: 11, letterSpacing: 0.7, marginTop: 3 },
-  masterTransportActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  masterTransport: { minHeight: 60, borderWidth: 1, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  masterTransportCopy: { width: 34, flexShrink: 0, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  transportStatusDot: { width: 7, height: 7, borderRadius: 4 },
+  masterTransportState: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.4 },
+  masterTransportActions: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  transportAction: { flex: 1, minWidth: 0, minHeight: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 2, paddingVertical: 4, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  transportActionLabel: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.15 },
+  optionsOverlay: { flex: 1, justifyContent: 'center', padding: 18 },
+  optionsCard: { width: '100%', maxWidth: 390, alignSelf: 'center', borderWidth: 1, borderRadius: 14, padding: 15 },
+  optionsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
+  optionsHeaderCopy: { flex: 1, gap: 4 },
+  optionsTitle: { fontFamily: 'Inter_700Bold', fontSize: 14, letterSpacing: 0.9 },
+  optionsSubtitle: { fontFamily: 'Inter_400Regular', fontSize: 12 },
+  stopConfirmationCopy: { marginTop: 8, lineHeight: 18 },
+  stopConfirmationActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  confirmationButton: { minHeight: 46, flex: 1, minWidth: 0, borderWidth: 1, borderRadius: 8, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  optionsClose: { width: 42, height: 42, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  quickLinkGrid: { gap: 7 },
+  quickLink: { minHeight: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  quickLinkLabel: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 13 },
   eyebrow: { fontFamily: 'Inter_600SemiBold', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase' },
   title: { fontFamily: 'Inter_700Bold', fontSize: 30, lineHeight: 36, marginTop: 6 },
   subtitle: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 21, marginTop: 7, marginBottom: 20 },
