@@ -7,6 +7,7 @@ import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollV
 import { useTransport } from '@/contexts/TransportContext';
 import { useLoopz } from '@/contexts/LoopzContext';
 import { useColors } from '@/hooks/useColors';
+import { StudioControlMenus, type StudioControlMenu } from '@/components/StudioControlMenus';
 
 const QUICK_LINKS: Array<{
   label: string;
@@ -37,6 +38,7 @@ export function StudioScreen({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const [activeMenu, setActiveMenu] = useState<StudioControlMenu>(null);
   const gutter = width < 360 ? 12 : width >= 900 ? 28 : 18;
   const landscape = width > height;
   const screenHeading = (
@@ -50,15 +52,25 @@ export function StudioScreen({
     </>
   );
   return (
-    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={{
+    <SafeAreaView edges={['top', 'bottom']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      {activeMenu ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close control menu"
+          onPress={() => setActiveMenu(null)}
+          style={[StyleSheet.absoluteFill, styles.menuDismissLayer]}
+        />
+      ) : null}
+      <View style={[styles.headerWrapper, {
         width: '100%',
         maxWidth: 1280,
         alignSelf: 'center',
         paddingHorizontal: gutter,
         paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : landscape ? 6 : 10,
-      }}>
-        <MasterTransportBar />
+        zIndex: activeMenu ? 30 : 1,
+        elevation: activeMenu ? 30 : 1,
+      }]}>
+        <MasterTransportBar activeMenu={activeMenu} onActiveMenuChange={setActiveMenu} />
       </View>
       {scrollable ? (
         <KeyboardAwareScrollViewCompat
@@ -69,7 +81,7 @@ export function StudioScreen({
             alignSelf: 'center',
             paddingHorizontal: gutter,
             paddingTop: Platform.OS === 'web' ? 12 : landscape ? 6 : 10,
-            paddingBottom: Platform.OS === 'web' ? 118 : Math.max(98, insets.bottom + 20),
+            paddingBottom: Platform.OS === 'web' ? 34 : 18,
           }}
           keyboardShouldPersistTaps="handled"
           bottomOffset={24}
@@ -87,7 +99,7 @@ export function StudioScreen({
           alignSelf: 'center',
           paddingHorizontal: gutter,
           paddingTop: Platform.OS === 'web' ? 12 : landscape ? 6 : 10,
-          paddingBottom: Platform.OS === 'web' ? 88 : Math.max(84, insets.bottom + 10),
+          paddingBottom: Platform.OS === 'web' ? 34 : 12,
         }}>
           {screenHeading}
           <View style={styles.fixedBody}>{children}</View>
@@ -97,7 +109,13 @@ export function StudioScreen({
   );
 }
 
-function MasterTransportBar() {
+function MasterTransportBar({
+  activeMenu,
+  onActiveMenuChange,
+}: {
+  activeMenu: StudioControlMenu;
+  onActiveMenuChange: (menu: StudioControlMenu) => void;
+}) {
   const colors = useColors();
   const transport = useTransport();
   const loopz = useLoopz();
@@ -166,42 +184,48 @@ function MasterTransportBar() {
       accessibilityLabel: 'Open quick navigation options',
       icon: 'grid-outline',
       color: colors.secondary,
-      onPress: () => setOptionsOpen(true),
+      onPress: () => {
+        onActiveMenuChange(null);
+        setOptionsOpen(true);
+      },
       testID: 'master-options',
     },
   ];
 
   return (
     <>
-      <View
-        accessibilityLabel={`Studio status: ${statusLabel}${transport.externalClockActive ? ', external MIDI clock' : ''}`}
-        accessibilityRole="text"
-        style={[styles.masterTransport, { borderColor: colors.border, backgroundColor: colors.card }]}
-      >
-        <View style={styles.masterTransportCopy}>
-          <View style={[styles.transportStatusDot, { backgroundColor: statusColor }]} />
-          <Text accessibilityLiveRegion="polite" style={[styles.masterTransportState, { color: statusColor }]} numberOfLines={1}>{statusLabel}</Text>
+      <View style={styles.toolbarStack}>
+        <View
+          accessibilityLabel={`Studio status: ${statusLabel}${transport.externalClockActive ? ', external MIDI clock' : ''}`}
+          accessibilityRole="text"
+          style={[styles.masterTransport, { borderColor: colors.border, backgroundColor: colors.card }]}
+        >
+          <View style={styles.masterTransportCopy}>
+            <View style={[styles.transportStatusDot, { backgroundColor: statusColor }]} />
+            <Text accessibilityLiveRegion="polite" style={[styles.masterTransportState, { color: statusColor }]} numberOfLines={1}>{statusLabel}</Text>
+          </View>
+          <View style={styles.masterTransportActions}>
+            {actions.map((action) => (
+              <Pressable
+                key={action.testID}
+                accessibilityRole="button"
+                accessibilityLabel={action.accessibilityLabel}
+                accessibilityState={{ disabled: action.disabled, busy: action.testID === 'master-record' && loopz.isBusy }}
+                disabled={action.disabled}
+                onPress={action.onPress}
+                testID={action.testID}
+                style={({ pressed }) => [
+                  styles.transportAction,
+                  { borderColor: `${action.color}99`, backgroundColor: `${action.color}18`, opacity: action.disabled ? 0.42 : pressed ? 0.68 : 1 },
+                ]}
+              >
+                <Ionicons name={action.icon} size={14} color={action.color} />
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.transportActionLabel, { color: action.color }]}>{action.label}</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
-        <View style={styles.masterTransportActions}>
-          {actions.map((action) => (
-            <Pressable
-              key={action.testID}
-              accessibilityRole="button"
-              accessibilityLabel={action.accessibilityLabel}
-              accessibilityState={{ disabled: action.disabled, busy: action.testID === 'master-record' && loopz.isBusy }}
-              disabled={action.disabled}
-              onPress={action.onPress}
-              testID={action.testID}
-              style={({ pressed }) => [
-                styles.transportAction,
-                { borderColor: `${action.color}99`, backgroundColor: `${action.color}18`, opacity: action.disabled ? 0.42 : pressed ? 0.68 : 1 },
-              ]}
-            >
-              <Ionicons name={action.icon} size={14} color={action.color} />
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.transportActionLabel, { color: action.color }]}>{action.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <StudioControlMenus activeMenu={activeMenu} onActiveMenuChange={onActiveMenuChange} />
       </View>
 
       <Modal
@@ -244,7 +268,7 @@ function MasterTransportBar() {
                   accessibilityLabel={`Open ${link.label}`}
                   onPress={() => {
                     setOptionsOpen(false);
-                    router.push(link.route);
+                    router.replace(link.route);
                   }}
                   testID={`quick-navigation-${link.label.toLowerCase()}`}
                   style={({ pressed }) => [
@@ -427,8 +451,11 @@ export function SheetSpacer() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerWrapper: { position: 'relative', overflow: 'visible' },
+  menuDismissLayer: { zIndex: 10, elevation: 10 },
   scroll: { flex: 1 },
   fixedBody: { flex: 1, minHeight: 0 },
+  toolbarStack: { position: 'relative', zIndex: 40, overflow: 'visible' },
   masterTransport: { minHeight: 60, borderWidth: 1, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
   masterTransportCopy: { width: 34, flexShrink: 0, alignItems: 'center', justifyContent: 'center', gap: 3 },
   transportStatusDot: { width: 7, height: 7, borderRadius: 4 },
