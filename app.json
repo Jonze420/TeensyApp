@@ -6,7 +6,7 @@
       }
     },
     "android": {
-      "package": "com.replitprivate9e754239a14a49e8bc277013a3723046.workspace"
+      "package": "com.stompflow.synth"
     },
     "ios": {
       "bundleIdentifier": "com.stompflow.synth",

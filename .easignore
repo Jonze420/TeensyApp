@@ -1,0 +1,38 @@
+# Keep only source inputs needed by the Expo workspace build.
+node_modules/
+**/node_modules/
+.cache/
+.local/
+.skills/
+.dev/
+.log/
+.agent-guides/
+attached_assets/
+generated-artifacts/
+builds/
+artifacts/stompflow-synth/static-build/
+artifacts/stompflow-synth/scripts/
+artifacts/stompflow-synth/server/
+artifacts/stompflow-synth/assets/images/icon-generated.png
+artifacts/stompflow-synth/**/*.test.*
+artifacts/stompflow-synth/**/*.spec.*
+
+# Generated Expo and platform outputs.
+**/.expo/
+**/dist/
+**/web-build/
+artifacts/stompflow-synth/ios/
+artifacts/stompflow-synth/android/
+artifacts/stompflow-synth/platforms/
+
+# Never upload local environment files or signing material.
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.jks
+**/*.p8
+**/*.p12
+**/*.key
+**/*.mobileprovision
+**/*.pem

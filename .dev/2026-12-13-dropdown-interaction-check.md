@@ -131,3 +131,31 @@ npx skills add expo/skills --all --agent replit --copy --yes
 ```
 
 The Expo integration is currently available. A read-only lookup for `@stompflow.org/stompflow-synth` returned “Experience with name ... does not exist.” The currently linked app remains `@jonze420/stompflow-synth`; no ownership or EAS project changes were made. Before changing the link, obtain the exact Expo project page for the StompFlow.org target.
+
+## Multi-platform build organization
+
+The Expo app remains one shared Router source tree. Platform notes and the common revision source are under `artifacts/stompflow-synth/platforms/`; repeatable iOS, Android, and static web exports write to excluded `builds/stompflow-synth/{ios,android,pwa}/`.
+
+The upload filters preserve the root pnpm manifests, lockfile, required workspace packages, Expo app configuration, runtime source, app icon, and the four Inter weights used by the UI. EAS archives exclude node_modules, local caches, references, logs, skills, guides, generated output, tests, and app-only developer/server scripts. Replit deployment keeps its app build script and server. The unused `assets/images/icon-generated.png` stays in the workspace but is excluded from build archives.
+
+The initial Expo export included 18 Inter font files because the package root re-exported every face. Direct font-file requests now bundle only the four used weights:
+
+```ts
+const studioFonts = {
+  Inter_400Regular: require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),
+  Inter_500Medium: require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'),
+  Inter_600SemiBold: require('@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf'),
+  Inter_700Bold: require('@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf'),
+};
+```
+
+The build flow uses one shared release increment and then exports every target from the same source state:
+
+```sh
+pnpm --filter @workspace/stompflow-synth run version:next
+pnpm --filter @workspace/stompflow-synth run export:platforms
+```
+
+Current coordinated label is `1.0.0(rev2)`. The next label was verified in a temporary copy; the working app was not advanced. Local export sizes after font trimming: iOS 10.36 MB, Android 11.37 MB, and static web 9.32 MB. These are Expo bundles, not signed native packages. The web output is not yet an installable/offline PWA.
+
+All three outputs were packaged into `builds/stompflow-synth/stompflow-synth-exports-1.0.0-rev2.zip` (14.26 MB). No secret values are logged or bundled. The secure-storage example and detailed include/exclude chart are in `.dev/2026-12-13-build-upload-chart.md`; the dated developer record is in `.log/2026-12-13-build-input-organization.md`.

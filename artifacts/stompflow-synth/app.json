@@ -10,12 +10,14 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "org.stompflow.synth",
+      "buildNumber": "2",
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
+      "versionCode": 2,
       "package": "org.stompflow.synth"
     },
     "web": {
@@ -49,6 +51,8 @@
       "expo-asset"
     ],
     "extra": {
+      "buildRevision": 2,
+      "buildVersionLabel": "1.0.0(rev2)",
       "eas": {
         "projectId": "4bff87cf-a281-4683-bd55-b99249c4169d"
       }

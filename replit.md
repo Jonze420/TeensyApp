@@ -5,6 +5,8 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 ## Run & Operate
 
 - `pnpm --filter @workspace/stompflow-synth run dev` — run the mobile Expo app
+- `pnpm --filter @workspace/stompflow-synth run export:platforms` — export iOS, Android, and web bundles into the excluded `builds/` folder
+- `pnpm --filter @workspace/stompflow-synth run version:next` — increment the shared build revision for a coordinated platform build
 - `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
@@ -31,6 +33,10 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - `artifacts/stompflow-synth/lib/synth-audio.ts` — shared real-time synth, pedalboard, and live-input control
 - `artifacts/stompflow-synth/lib/pedalboard-graph.ts` — shared DSP graph used by the web and native audio runtimes
 - `artifacts/stompflow-synth/contexts/TransportContext.tsx` — global sequencer transport and MIDI-clock synchronization
+- `artifacts/stompflow-synth/platforms/` — iOS, Android, and PWA/web device-development notes and shared build-version source
+- `builds/stompflow-synth/{ios,android,pwa}/` — ignored local platform export outputs
+- `.dev/` — rolling dated project notes; `.log/` — detailed dated developer logs; `.skills/` — downloaded/generated skill collection
+- `.agent-guides/MULTI-LLM-HANDOFF.md` — agent role, handoff, and verification guide
 - `artifacts/api-server/` and `lib/db/` — existing workspace API and database packages
 
 ## Architecture decisions
@@ -45,6 +51,10 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - Keep master Play/Stop in the shared studio header and route it through the same global sequencer transport shown on the Sequence screen.
 - Use Web MIDI and Web Bluetooth in supported browsers; native USB/BLE-MIDI transport requires a custom Expo native build. Expo Go cannot connect phone MIDI hardware.
 - Keep project import/export within the existing `.420` format. Direct Teensy-compatible MIDI transport and LOOPZ audio capture are implemented; legacy LOOPZ preset ZIPs are accepted as an import source and converted to `.420` layers.
+- Keep one shared Expo Router source for iOS, Android, and web; place platform-specific development notes under `artifacts/stompflow-synth/platforms/`.
+- Preserve the root workspace lockfile and shared packages. `.easignore` and `.replitignore` exclude caches, uploads, logs, skills, guides, and generated build output without deleting workspace files.
+- Use one global revision for coordinated platform releases: `x.y.z(rev#)`. `version:next` updates iOS `buildNumber`, Android `versionCode`, Expo metadata, and the web export together; build all targets from the same source commit.
+- Treat the web export as a static browser target, not an installable/offline PWA until a manifest and service-worker behavior are implemented and verified.
 
 ## Product
 
@@ -58,6 +68,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 ## User preferences
 
 - Maintain a rolling `.dev/` folder of dated Markdown developer logs; include decisions, actions, and relevant code snippets, and preserve the folder and its logs.
+- Keep `.skills/` as the rolling collection of skills used, generated, or downloaded. Keep `.dev/`, `.log/`, `.skills/`, and `.agent-guides/` out of app build archives while preserving their files in the workspace.
 
 ## Gotchas
 
