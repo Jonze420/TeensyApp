@@ -29,3 +29,7 @@ The Expo automation service returned that no device target was connected. It can
 ## Next step
 
 Connect a local test device, approve a cloud simulator session for UI-only checks, or leave the device-dependent checks queued.
+
+## Follow-up
+
+The user confirmed that a local BLE-MIDI peripheral is ready. Retrying the Expo automation lookup still returned no app-device target. A BLE peripheral alone is not enough: the phone or tablet running StompFlow Synth must also be reachable through the local Expo automation tunnel. A cloud simulator cannot pair with the user's physical BLE peripheral.
