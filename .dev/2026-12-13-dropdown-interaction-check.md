@@ -76,4 +76,46 @@ The Expo workflow restarted cleanly. Workspace typecheck passed, all 20 MIDI/aud
 
 No native binary build has started. The workspace's `main` branch is nine commits ahead of `origin/main`, and the new app/build configuration is still uncommitted. Expo's build connector builds from a GitHub ref, so using `main` now would build stale code. Ask before pushing the current workspace state to a new remote branch; it includes the nine existing commits plus these native-build changes.
 
-The user approved pushing a dedicated build branch. The current workspace was pushed to `native-device-build-2026-12-13` on `Jonze420/TeensyApp`. Both iOS and Android build requests were then submitted to Expo, but the build API returned `No repository found for appId`. No binary jobs were created. The repository branch is ready; the remaining external setup is connecting `Jonze420/TeensyApp` to the StompFlow Synth Expo project, then retrying the builds.
+The user approved pushing a dedicated build branch. The current workspace was pushed to `native-device-build-2026-12-13` on `Jonze420/TeensyApp`. Initial build requests through the previous Expo project route returned `No repository found for appId`, so no jobs were created.
+
+## Correct Expo project and build queue
+
+The user specified the personal Expo project URL:
+
+```text
+https://expo.dev/accounts/jonze420/projects/stompflow-synth
+```
+
+Expo's build lookup accepted `@jonze420/stompflow-synth`. The build records resolve to the same EAS project UUID already configured in `extra.eas.projectId`, confirming that this is the same project identity under the intended account, not a replacement project. The build actor is `jonze420`.
+
+Both development builds were then queued from `native-device-build-2026-12-13`:
+
+- Android: `26ae2f4d-5d31-45fa-ac80-16bd69ef30da` (ERRORED during dependency installation).
+- iOS: `5a108dec-a9b9-487f-89e6-976c43a8c71a` (ERRORED during dependency installation).
+
+The Expo owner in `app.json` is now set to `jonze420` to match the project URL. The builds already in progress use the same EAS UUID and remain attached to this project.
+
+Both platform logs showed that Expo Build's default pnpm 8.7.5 rejected the workspace's lockfile version 9.0. The root manifest pins pnpm 10.26.1. To make the EAS build use the matching package manager, the development profile now sets:
+
+```json
+{
+  "pnpm": "10.26.1"
+}
+```
+
+This follows Expo's `eas.json` build-profile setting. The updated config must be pushed before retrying either platform.
+
+## Corrected native build attempts
+
+Updated `app.json` and `eas.json` were committed and pushed to the same build branch. JSON parsing and the workspace typecheck passed. Both native builds were retried against the user's `@jonze420/stompflow-synth` project using the updated commit:
+
+- Android: `92b00e53-a6aa-4922-b289-dbc78a14a0f2` (IN_PROGRESS at the first status check).
+- iOS: `f5a40512-e92f-4f80-bee6-3af9cddb5a91` (IN_QUEUE at the first status check).
+
+## EAS environment repair
+
+The Android build passed dependency installation with pnpm 10.26.1, then failed because the selected image provided Java 11 while the generated Gradle 9.4.1 wrapper requires Java 17+. The EAS SDK 58 image alias supplies Java 17 and Node 22.23.2. The user's next log also showed the missing `cli.appVersionSource`, iOS encryption declaration, and Apple signing credentials.
+
+The development profile now uses Node 22.23.2, the `sdk-58` Android image, and `cli.appVersionSource: "local"` (the app already owns its version values locally). The app uses only operating-system networking encryption and has no custom encryption code, so `ios.infoPlist.ITSAppUsesNonExemptEncryption` is set to `false`. iOS internal distribution still requires Apple Developer signing credentials and a registered physical device; the non-interactive builder cannot create them without the account flow. Expo config validation and the workspace typecheck both pass.
+
+The updated configuration is pushed to `native-device-build-2026-12-13`. A new Android development build was submitted with that commit and is currently queued: `6ef60767-d1fe-4b8f-af29-035359eed2fb`. iOS is not being retried until the project has suitable Apple signing credentials and the test device is registered.
