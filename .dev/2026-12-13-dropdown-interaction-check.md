@@ -1,0 +1,31 @@
+# Dropdown Interaction Check
+
+**Date:** 2026-12-13  
+**Scope:** Continue verification of the new shared Input, Output, Save, and Load controls.
+
+## Result
+
+The four menus and their selection actions are present in the app, with stable test IDs on their triggers and actions. Visual checks already confirm the controls fit the tested phone, landscape, and tablet layouts.
+
+## Code and action
+
+Attempted to locate the Input menu trigger on the connected Expo device:
+
+```ts
+await mcpExpo_automationFindView({
+  projectRoot: "/home/runner/workspace/artifacts/stompflow-synth",
+  testID: "header-menu-input",
+});
+```
+
+The Expo automation service returned that no device target was connected. It can drive a local device through the Expo tunnel or a cloud simulator session. No cloud simulator was started because its use is billable and had not been approved.
+
+## Decision
+
+- Keep the interaction checks open rather than claiming them as verified.
+- Avoid starting a metered simulator session without the user's choice.
+- Physical USB, BLE-MIDI, and external audio checks still require attached hardware; existing MIDI, audio, LOOPZ, typecheck, and iOS/Android bundle checks remain passed.
+
+## Next step
+
+Connect a local test device, approve a cloud simulator session for UI-only checks, or leave the device-dependent checks queued.
