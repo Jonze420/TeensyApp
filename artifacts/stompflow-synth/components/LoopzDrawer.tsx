@@ -10,6 +10,7 @@ type Props = {
   state: StudioState;
   update: (partial: Partial<StudioState>) => void;
   loopz: LoopzContextValue;
+  landscape: boolean;
   onOpenProjects: () => void;
   onEmergencyStop: () => void;
 };
@@ -20,12 +21,14 @@ const MODULES = [
   { id: 'files', label: '.420 FILES', title: 'Project files' },
 ] as const;
 
-export function LoopzDrawer({ state, update, loopz, onOpenProjects, onEmergencyStop }: Props) {
+export function LoopzDrawer({ state, update, loopz, landscape, onOpenProjects, onEmergencyStop }: Props) {
   const colors = useColors();
   const { height: windowHeight } = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
   const [activeModule, setActiveModule] = useState<(typeof MODULES)[number]['id']>('session');
-  const drawerHeight = expanded ? Math.min(440, Math.round(windowHeight * 0.58)) : 194;
+  const drawerHeight = expanded
+    ? Math.min(480, Math.round(windowHeight * (windowHeight < 600 ? 0.7 : 0.58)))
+    : 194;
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
@@ -37,7 +40,7 @@ export function LoopzDrawer({ state, update, loopz, onOpenProjects, onEmergencyS
   const module = MODULES.find((item) => item.id === activeModule) ?? MODULES[0];
 
   return (
-    <View style={[styles.drawer, { height: drawerHeight, borderColor: colors.border, backgroundColor: colors.card }]}>
+    <View style={[styles.drawer, landscape && styles.landscapeDrawer, { height: drawerHeight, borderColor: colors.border, backgroundColor: colors.card }]}>
       <View {...panResponder.panHandlers}>
         <Pressable
           accessibilityRole="button"
@@ -216,6 +219,7 @@ function LayerControls({
 
 const styles = StyleSheet.create({
   drawer: { flexShrink: 0, borderWidth: 1, borderRadius: 14, overflow: 'hidden', marginTop: 3 },
+  landscapeDrawer: { flex: 1, minWidth: 0, marginTop: 0 },
   handleArea: { minHeight: 42, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, gap: 10 },
   handle: { width: 30, height: 4, borderRadius: 2 },
   drawerHeading: { flex: 1 },

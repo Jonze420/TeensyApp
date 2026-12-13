@@ -1,5 +1,5 @@
 import React, { ReactNode, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,18 +36,27 @@ export function StudioScreen({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const gutter = width < 360 ? 12 : width >= 900 ? 28 : 18;
+  const landscape = width > height;
   const screenHeading = (
     <>
       <Text style={[styles.eyebrow, { color: colors.secondary }]}>{eyebrow}</Text>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>{title}</Text>
+      <Text
+        accessibilityRole="header"
+        style={[styles.title, { color: colors.foreground, fontSize: width >= 1000 ? 34 : width < 360 ? 28 : 30 }]}
+      >{title}</Text>
       {subtitle ? <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>{subtitle}</Text> : null}
     </>
   );
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={{
-        paddingHorizontal: 18,
-        paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : 10,
+        width: '100%',
+        maxWidth: 1280,
+        alignSelf: 'center',
+        paddingHorizontal: gutter,
+        paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : landscape ? 6 : 10,
       }}>
         <MasterTransportBar />
       </View>
@@ -55,8 +64,11 @@ export function StudioScreen({
         <KeyboardAwareScrollViewCompat
           style={styles.scroll}
           contentContainerStyle={{
-            paddingHorizontal: 18,
-            paddingTop: Platform.OS === 'web' ? 12 : 10,
+            width: '100%',
+            maxWidth: 1280,
+            alignSelf: 'center',
+            paddingHorizontal: gutter,
+            paddingTop: Platform.OS === 'web' ? 12 : landscape ? 6 : 10,
             paddingBottom: Platform.OS === 'web' ? 118 : Math.max(98, insets.bottom + 20),
           }}
           keyboardShouldPersistTaps="handled"
@@ -70,8 +82,11 @@ export function StudioScreen({
         <View style={{
           flex: 1,
           minHeight: 0,
-          paddingHorizontal: 18,
-          paddingTop: Platform.OS === 'web' ? 12 : 10,
+          width: '100%',
+          maxWidth: 1280,
+          alignSelf: 'center',
+          paddingHorizontal: gutter,
+          paddingTop: Platform.OS === 'web' ? 12 : landscape ? 6 : 10,
           paddingBottom: Platform.OS === 'web' ? 88 : Math.max(84, insets.bottom + 10),
         }}>
           {screenHeading}
