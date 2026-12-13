@@ -27,9 +27,21 @@ The app now allows portrait and landscape orientation instead of locking to port
 
 - `pnpm run typecheck` passed.
 - Expo JavaScript exports passed for iOS and Android.
-- Preview captures were checked at 402×874 portrait and 844×390 landscape. The global toolbar fits in landscape; LOOPZ reflows the ring and drawer horizontally and scrolls vertically for the remaining controls.
+- Preview captures were checked at 402×874 portrait, 844×390 landscape, and 1024×768 tablet landscape. The global toolbar fits in landscape; LOOPZ reflows the ring and drawer horizontally and scrolls vertically for the remaining controls.
 - Physical device rotation was not tested. A native build must include the updated app configuration, and device rotation lock must be off.
 
 ## Remaining validation
 
 The project queue includes hardware checks for native iOS/Android, Teensy MIDI, and USB audio interfaces. Those checks require physical devices and interfaces; browser previews and JavaScript exports cannot verify them.
+
+## Code-only queue checks
+
+At the user's direction, ran the available automated checks without claiming physical hardware coverage:
+
+- MIDI protocol suite: 5 tests passed, covering BLE-MIDI encoding, decoding, validation, running status, and controller mapping.
+- Audio suite: 8 tests passed, covering DSP signal order, live-input bus routing, opt-in monitoring, effect behavior, and project serialization.
+- LOOPZ suite: 7 tests passed, covering portable WAV audio, timing, layer processing, and legacy preset conversion.
+- Full workspace typecheck and Expo JavaScript exports for iOS and Android passed.
+- Expo resolved `orientation: "default"` and `ios.supportsTablet: true`; the BLE-MIDI and native-audio packages are installed.
+
+These checks establish code and bundle readiness only. They do not verify a physical phone, Teensy adapter, USB audio interface, native permissions, or device latency.
