@@ -4,11 +4,29 @@ import {
   createLimiterCurve,
   createOverdriveCurve,
   createPedalboardGraph,
+  createSynthVoice,
   PEDALBOARD_SIGNAL_ORDER,
+  releaseSynthVoice,
 } from './pedalboard-graph.ts';
+import { FACTORY_PATCHES } from '../constants/studio.ts';
 
 class FakeParam {
   value = 0;
+  events = [];
+
+  cancelScheduledValues(time) { this.events.push(['cancel', time]); }
+  setValueAtTime(value, time) {
+    this.value = value;
+    this.events.push(['set', value, time]);
+  }
+  exponentialRampToValueAtTime(value, time) {
+    this.value = value;
+    this.events.push(['ramp', value, time]);
+  }
+  setTargetAtTime(value, time, duration) {
+    this.value = value;
+    this.events.push(['target', value, time, duration]);
+  }
 }
 
 class FakeNode {
@@ -37,6 +55,17 @@ class FakeWaveShaper extends FakeNode {
 class FakeOscillator extends FakeNode {
   frequency = new FakeParam();
   type = 'sine';
+  periodicWave = null;
+  setPeriodicWave(wave) { this.periodicWave = wave; }
+  start() {}
+  stop() {}
+}
+
+class FakeBufferSource extends FakeNode {
+  buffer = null;
+  loop = false;
+  loopStart = 0;
+  loopEnd = 0;
   start() {}
   stop() {}
 }
@@ -79,6 +108,8 @@ class FakeContext {
   createStereoPanner() { return this.makeNode(FakePanner); }
   createConvolver() { return this.makeNode(FakeConvolver); }
   createBiquadFilter() { return this.makeNode(FakeFilter); }
+  createBufferSource() { return this.makeNode(FakeBufferSource); }
+  createPeriodicWave(real, imag, constraints) { return { real, imag, constraints }; }
   createBuffer(channels, length) {
     const data = Array.from({ length: channels }, () => new Float32Array(length));
     return { getChannelData: (channel) => data[channel] };
@@ -225,4 +256,44 @@ test('overdrive changes saturation and the output limiter stays below full scale
   assert.ok(Math.abs(limiter[0]) <= 0.945);
   assert.ok(Math.abs(limiter.at(-1)) <= 0.945);
   assert.equal(limiter[0], -limiter.at(-1));
+});
+
+test('factory voice menu contains distinct playable patches with audition controls', () => {
+  assert.equal(FACTORY_PATCHES.length, 16);
+  const signatures = FACTORY_PATCHES.map(({ params }) => [
+    params.osc1Wave, params.osc2Wave, params.osc2Interval, params.osc2Detune,
+    params.oscMix, params.cutoff, params.ampAttack, params.ampDecay, params.ampSustain,
+    params.delayTime, params.delayMix,
+  ].join(':'));
+  assert.equal(new Set(signatures).size, FACTORY_PATCHES.length);
+
+  const context = new FakeContext();
+  const destination = new FakeNode('output');
+  const brass = createSynthVoice(context, destination, 60, FACTORY_PATCHES[0].params);
+  const bell = createSynthVoice(context, destination, 60, FACTORY_PATCHES[1].params);
+  const windPatch = FACTORY_PATCHES.find((patch) => patch.name === 'SPACE WIND');
+  const wind = createSynthVoice(context, destination, 60, windPatch.params);
+
+  assert.equal(brass.oscillators.length, 2);
+  assert.notDeepEqual(brass.oscillators[0].periodicWave.imag, bell.oscillators[0].periodicWave.imag);
+  assert.equal(wind.noiseSources.length, 1);
+  assert.equal(wind.modulators.length, 1);
+  assert.ok(wind.delayFeedback);
+  assert.equal(wind.delayFeedback.gain.value, windPatch.params.delayFeedback);
+  assert.ok(wind.filter.frequency.events.some(([type]) => type === 'ramp'));
+  assert.ok(wind.delayNodes.some((node) => node.connections.includes(destination)));
+});
+
+test('releasing a voice ramps from its scheduled envelope level instead of a stale AudioParam value', () => {
+  const context = new FakeContext();
+  const patch = FACTORY_PATCHES.find((voice) => voice.name === 'SPACE WIND');
+  const voice = createSynthVoice(context, new FakeNode('output'), 60, patch.params);
+  context.currentTime = 0.2;
+
+  releaseSynthVoice(context, voice, patch.params.ampRelease);
+
+  const releaseStart = voice.envelope.gain.events.findLast(([type]) => type === 'set');
+  assert.ok(releaseStart);
+  assert.ok(releaseStart[1] > 0.0001);
+  assert.equal(voice.filter.frequency.events.at(-1)[0], 'ramp');
 });
