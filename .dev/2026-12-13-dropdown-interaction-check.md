@@ -49,3 +49,5 @@ The user approved preparing both platform builds. The repository currently has n
 Before building, obtain the correct Expo project page or have the user connect the Expo account that owns it. Then add or verify development profiles in `eas.json`, link the app to that project, confirm the GitHub repository is connected, and start the iOS and Android development builds.
 
 The user supplied an Expo project page. The public page redirects to Expo login, and the connected Expo API reports that the supplied owner/slug does not identify an existing project. Retrying after attaching the authorized Expo integration produced the same result. Do not create a replacement project without the user's choice because it would have a different project identity and device link.
+
+The user then supplied the StompFlow LOOPZ Expo project page. Expo's build lookup returned no build records for that project name, while the Synth project name remains unrecognized. The LOOPZ project may be a separate app identity; do not build Synth under it without confirmation because native app identifiers and installed builds could conflict.
