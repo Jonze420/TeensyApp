@@ -2,12 +2,13 @@ import React, { ReactNode, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useTransport } from '@/contexts/TransportContext';
 import { useLoopz } from '@/contexts/LoopzContext';
 import { useColors } from '@/hooks/useColors';
 import { StudioControlMenus, type StudioControlMenu } from '@/components/StudioControlMenus';
+import { stopAllSynthNotes } from '@/lib/synth-audio';
 
 const QUICK_LINKS: Array<{
   label: string;
@@ -36,9 +37,7 @@ export function StudioScreen({
   scrollable?: boolean;
 }) {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const [activeMenu, setActiveMenu] = useState<StudioControlMenu>(null);
   const gutter = width < 360 ? 12 : width >= 900 ? 28 : 18;
   const landscape = width > height;
   const screenHeading = (
@@ -53,25 +52,6 @@ export function StudioScreen({
   );
   return (
     <SafeAreaView edges={['top', 'bottom']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      {activeMenu ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close control menu"
-          onPress={() => setActiveMenu(null)}
-          style={[StyleSheet.absoluteFill, styles.menuDismissLayer]}
-        />
-      ) : null}
-      <View style={[styles.headerWrapper, {
-        width: '100%',
-        maxWidth: 1280,
-        alignSelf: 'center',
-        paddingHorizontal: gutter,
-        paddingTop: Platform.OS === 'web' ? Math.max(67, insets.top) : landscape ? 6 : 10,
-        zIndex: activeMenu ? 30 : 1,
-        elevation: activeMenu ? 30 : 1,
-      }]}>
-        <MasterTransportBar activeMenu={activeMenu} onActiveMenuChange={setActiveMenu} />
-      </View>
       {scrollable ? (
         <KeyboardAwareScrollViewCompat
           style={styles.scroll}
@@ -109,17 +89,15 @@ export function StudioScreen({
   );
 }
 
-function MasterTransportBar({
-  activeMenu,
-  onActiveMenuChange,
-}: {
-  activeMenu: StudioControlMenu;
-  onActiveMenuChange: (menu: StudioControlMenu) => void;
-}) {
+export function MasterTransportBar() {
   const colors = useColors();
+  const { width, height } = useWindowDimensions();
+  const gutter = width < 360 ? 12 : width >= 900 ? 28 : 18;
+  const landscape = width > height;
   const transport = useTransport();
   const loopz = useLoopz();
   const router = useRouter();
+  const [activeMenu, setActiveMenu] = useState<StudioControlMenu>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
   const isRecording = loopz.phase === 'recording' || loopz.phase === 'overdubbing';
@@ -134,6 +112,7 @@ function MasterTransportBar({
   };
   const finishStopAll = () => {
     transport.stop();
+    stopAllSynthNotes();
     void loopz.stop();
     setStopConfirmOpen(false);
   };
@@ -154,7 +133,7 @@ function MasterTransportBar({
     testID: string;
   }> = [
     {
-      label: 'PLAY ALL',
+      label: 'PLAY',
       accessibilityLabel: 'Play all',
       icon: 'play',
       color: colors.primary,
@@ -171,7 +150,7 @@ function MasterTransportBar({
       testID: 'master-stop-all',
     },
     {
-      label: isRecording ? 'REC…' : 'RECORD',
+      label: isRecording ? 'REC…' : 'REC',
       accessibilityLabel: isRecording ? 'Recording LOOPZ layer' : 'Record LOOPZ layer',
       icon: 'radio-button-on-outline',
       color: colors.destructive,
@@ -180,21 +159,27 @@ function MasterTransportBar({
       testID: 'master-record',
     },
     {
-      label: 'OPTIONS',
+      label: 'OPTION',
       accessibilityLabel: 'Open quick navigation options',
       icon: 'grid-outline',
       color: colors.secondary,
-      onPress: () => {
-        onActiveMenuChange(null);
-        setOptionsOpen(true);
-      },
+      onPress: () => setOptionsOpen(true),
       testID: 'master-options',
     },
   ];
 
   return (
-    <>
-      <View style={styles.toolbarStack}>
+    <SafeAreaView edges={['top']} style={[styles.headerSafeArea, { backgroundColor: colors.background }]}>
+      <View style={[styles.headerWrapper, {
+        width: '100%',
+        maxWidth: 1280,
+        alignSelf: 'center',
+        paddingHorizontal: gutter,
+        paddingTop: Platform.OS === 'web' ? 8 : landscape ? 6 : 10,
+        zIndex: activeMenu ? 30 : 1,
+        elevation: activeMenu ? 30 : 1,
+      }]}>
+        <View style={styles.toolbarStack}>
         <View
           accessibilityLabel={`Studio status: ${statusLabel}${transport.externalClockActive ? ', external MIDI clock' : ''}`}
           accessibilityRole="text"
@@ -225,7 +210,8 @@ function MasterTransportBar({
             ))}
           </View>
         </View>
-        <StudioControlMenus activeMenu={activeMenu} onActiveMenuChange={onActiveMenuChange} />
+        <StudioControlMenus activeMenu={activeMenu} onActiveMenuChange={setActiveMenu} />
+        </View>
       </View>
 
       <Modal
@@ -324,7 +310,7 @@ function MasterTransportBar({
           </View>
         </View>
       </Modal>
-    </>
+    </SafeAreaView>
   );
 }
 
@@ -451,8 +437,8 @@ export function SheetSpacer() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerSafeArea: { zIndex: 40, overflow: 'visible' },
   headerWrapper: { position: 'relative', overflow: 'visible' },
-  menuDismissLayer: { zIndex: 10, elevation: 10 },
   scroll: { flex: 1 },
   fixedBody: { flex: 1, minHeight: 0 },
   toolbarStack: { position: 'relative', zIndex: 40, overflow: 'visible' },
