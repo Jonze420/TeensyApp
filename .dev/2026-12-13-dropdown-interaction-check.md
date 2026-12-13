@@ -47,3 +47,5 @@ The app's `app.json` already configures the required native plugins. Hardware ve
 The user approved preparing both platform builds. The repository currently has no `eas.json`, no EAS project ID, and no declared Expo owner. A read-only build lookup using the current managed Expo identity was rejected as unauthorized, so the correct existing Expo project/account is not established. No cloud build was started.
 
 Before building, obtain the correct Expo project page or have the user connect the Expo account that owns it. Then add or verify development profiles in `eas.json`, link the app to that project, confirm the GitHub repository is connected, and start the iOS and Android development builds.
+
+The user supplied an Expo project page. The public page redirects to Expo login, and the connected Expo API reports that the supplied owner/slug does not identify an existing project. Retrying after attaching the authorized Expo integration produced the same result. Do not create a replacement project without the user's choice because it would have a different project identity and device link.
