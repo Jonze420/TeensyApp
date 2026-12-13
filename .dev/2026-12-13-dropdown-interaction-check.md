@@ -33,3 +33,5 @@ Connect a local test device, approve a cloud simulator session for UI-only check
 ## Follow-up
 
 The user confirmed that a local BLE-MIDI peripheral is ready. Retrying the Expo automation lookup still returned no app-device target. A BLE peripheral alone is not enough: the phone or tablet running StompFlow Synth must also be reachable through the local Expo automation tunnel. A cloud simulator cannot pair with the user's physical BLE peripheral.
+
+The user chose to connect the app device. A second automation lookup still found no target, and this workspace has no ADB installation or attached Android device. The workspace cannot pair or attach the user's phone on its own, so device interaction remains blocked until the local Expo automation connection is established.
