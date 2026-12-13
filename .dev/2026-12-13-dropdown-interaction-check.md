@@ -51,3 +51,5 @@ Before building, obtain the correct Expo project page or have the user connect t
 The user supplied an Expo project page. The public page redirects to Expo login, and the connected Expo API reports that the supplied owner/slug does not identify an existing project. Retrying after attaching the authorized Expo integration produced the same result. Do not create a replacement project without the user's choice because it would have a different project identity and device link.
 
 The user then supplied the StompFlow LOOPZ Expo project page. Expo's build lookup returned no build records for that project name, while the Synth project name remains unrecognized. The LOOPZ project may be a separate app identity; do not build Synth under it without confirmation because native app identifiers and installed builds could conflict.
+
+The user reconnected Expo. Retrying the exact Synth build lookup once still returned “Experience ... does not exist.” No build was triggered, and no further lookup retry was made. Continue only after the user provides an EAS project ID or explicitly approves creating a separate Synth project.
