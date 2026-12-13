@@ -2,6 +2,7 @@
   "expo": {
     "name": "StompFlow Synth",
     "slug": "stompflow-synth",
+    "owner": "stompflow.org",
     "version": "1.0.0",
     "orientation": "default",
     "newArchEnabled": true,
@@ -9,9 +10,12 @@
     "scheme": "stompflow-synth",
     "userInterfaceStyle": "dark",
     "ios": {
+      "bundleIdentifier": "org.stompflow.synth",
       "supportsTablet": true
     },
-    "android": {},
+    "android": {
+      "package": "org.stompflow.synth"
+    },
     "web": {
       "favicon": "./assets/images/icon.png",
       "output": "static"
@@ -41,6 +45,11 @@
         }
       ]
     ],
+    "extra": {
+      "eas": {
+        "projectId": "4bff87cf-a281-4683-bd55-b99249c4169d"
+      }
+    },
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true

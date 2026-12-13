@@ -53,3 +53,25 @@ The user supplied an Expo project page. The public page redirects to Expo login,
 The user then supplied the StompFlow LOOPZ Expo project page. Expo's build lookup returned no build records for that project name, while the Synth project name remains unrecognized. The LOOPZ project may be a separate app identity; do not build Synth under it without confirmation because native app identifiers and installed builds could conflict.
 
 The user reconnected Expo. Retrying the exact Synth build lookup once still returned “Experience ... does not exist.” No build was triggered, and no further lookup retry was made. Continue only after the user provides an EAS project ID or explicitly approves creating a separate Synth project.
+
+## Development build preparation
+
+The user provided the EAS project ID directly. Expo's build API accepted that ID and returned no previous build records, so the existing project is reachable through the reconnected Expo integration.
+
+The app is now linked to the supplied project. First-build identifiers are set to `org.stompflow.synth` for both iOS and Android, based on the StompFlow organization namespace. Added the SDK-compatible `expo-dev-client` package and a `development` profile:
+
+```json
+{
+  "development": {
+    "developmentClient": true,
+    "distribution": "internal",
+    "android": { "buildType": "apk" }
+  }
+}
+```
+
+The Expo workflow restarted cleanly. Workspace typecheck passed, all 20 MIDI/audio/LOOPZ tests passed, and iOS and Android JavaScript exports passed.
+
+## Build handoff
+
+No native binary build has started. The workspace's `main` branch is nine commits ahead of `origin/main`, and the new app/build configuration is still uncommitted. Expo's build connector builds from a GitHub ref, so using `main` now would build stale code. Ask before pushing the current workspace state to a new remote branch; it includes the nine existing commits plus these native-build changes.
