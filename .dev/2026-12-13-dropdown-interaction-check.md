@@ -104,3 +104,10 @@ Both platform logs showed that Expo Build's default pnpm 8.7.5 rejected the work
 ```
 
 This follows Expo's `eas.json` build-profile setting. The updated config must be pushed before retrying either platform.
+
+## Corrected native build attempts
+
+Updated `app.json` and `eas.json` were committed and pushed to the same build branch. JSON parsing and the workspace typecheck passed. Both native builds were retried against the user's `@jonze420/stompflow-synth` project using the updated commit:
+
+- Android: `92b00e53-a6aa-4922-b289-dbc78a14a0f2` (IN_PROGRESS at the first status check).
+- iOS: `f5a40512-e92f-4f80-bee6-3af9cddb5a91` (IN_QUEUE at the first status check).
