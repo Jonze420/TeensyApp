@@ -75,3 +75,5 @@ The Expo workflow restarted cleanly. Workspace typecheck passed, all 20 MIDI/aud
 ## Build handoff
 
 No native binary build has started. The workspace's `main` branch is nine commits ahead of `origin/main`, and the new app/build configuration is still uncommitted. Expo's build connector builds from a GitHub ref, so using `main` now would build stale code. Ask before pushing the current workspace state to a new remote branch; it includes the nine existing commits plus these native-build changes.
+
+The user approved pushing a dedicated build branch. The current workspace was pushed to `native-device-build-2026-12-13` on `Jonze420/TeensyApp`. Both iOS and Android build requests were then submitted to Expo, but the build API returned `No repository found for appId`. No binary jobs were created. The repository branch is ready; the remaining external setup is connecting `Jonze420/TeensyApp` to the StompFlow Synth Expo project, then retrying the builds.
