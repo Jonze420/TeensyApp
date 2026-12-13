@@ -111,3 +111,9 @@ Updated `app.json` and `eas.json` were committed and pushed to the same build br
 
 - Android: `92b00e53-a6aa-4922-b289-dbc78a14a0f2` (IN_PROGRESS at the first status check).
 - iOS: `f5a40512-e92f-4f80-bee6-3af9cddb5a91` (IN_QUEUE at the first status check).
+
+## EAS environment repair
+
+The Android build passed dependency installation with pnpm 10.26.1, then failed because the selected image provided Java 11 while the generated Gradle 9.4.1 wrapper requires Java 17+. The EAS SDK 58 image alias supplies Java 17 and Node 22.23.2. The user's next log also showed the missing `cli.appVersionSource`, iOS encryption declaration, and Apple signing credentials.
+
+The development profile now uses Node 22.23.2, the `sdk-58` Android image, and `cli.appVersionSource: "local"` (the app already owns its version values locally). The app uses only operating-system networking encryption and has no custom encryption code, so `ios.infoPlist.ITSAppUsesNonExemptEncryption` is set to `false`. iOS internal distribution still requires Apple Developer signing credentials and a registered physical device; the non-interactive builder cannot create them without the account flow. Expo config validation and the workspace typecheck both pass.

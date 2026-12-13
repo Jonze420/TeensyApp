@@ -11,7 +11,10 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "org.stompflow.synth",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "org.stompflow.synth"
