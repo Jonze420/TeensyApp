@@ -121,3 +121,13 @@ The development profile now uses Node 22.23.2, the `sdk-58` Android image, and `
 The updated configuration is pushed to `native-device-build-2026-12-13`. A new Android development build was submitted with that commit and is currently queued: `6ef60767-d1fe-4b8f-af29-035359eed2fb`. iOS is not being retried until the project has suitable Apple signing credentials and the test device is registered.
 
 The Android development build finished successfully and produced an installable APK. The user confirmed native builds should continue using the StompFlow Synth Expo project, not a separate LOOPZ project. The current workspace does not contain `artifacts/stompflow-loopz-expo`.
+
+## Expo skill pack and StompFlow.org target
+
+The user asked to add the Expo skill pack and use it to connect to StompFlow.org. The skills CLI installs under `.agents/skills`, which conflicts with the project's `.skills/` preference. To preserve that location, the complete 25-skill package was installed in a temporary directory and copied into `.skills/`:
+
+```bash
+npx skills add expo/skills --all --agent replit --copy --yes
+```
+
+The Expo integration is currently available. A read-only lookup for `@stompflow.org/stompflow-synth` returned “Experience with name ... does not exist.” The currently linked app remains `@jonze420/stompflow-synth`; no ownership or EAS project changes were made. Before changing the link, obtain the exact Expo project page for the StompFlow.org target.
