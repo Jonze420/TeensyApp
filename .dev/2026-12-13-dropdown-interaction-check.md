@@ -41,3 +41,9 @@ The user chose to connect the app device. A second automation lookup still found
 The user confirmed that both Android and iOS devices are connected to the Expo link. Metro logs confirm both platforms bundle the app, but then report missing `ReactNativeMidiApi`, `BleManagerModule`, and `react-native-audio-api` native modules. The devices are reaching the development server, but the current Expo Go runtime does not contain these custom native modules.
 
 The app's `app.json` already configures the required native plugins. Hardware verification needs an Expo development build installed on each device; opening the Expo Go link alone cannot exercise BLE-MIDI or native audio. Do not start cloud builds until the user confirms that path.
+
+## Native build readiness
+
+The user approved preparing both platform builds. The repository currently has no `eas.json`, no EAS project ID, and no declared Expo owner. A read-only build lookup using the current managed Expo identity was rejected as unauthorized, so the correct existing Expo project/account is not established. No cloud build was started.
+
+Before building, obtain the correct Expo project page or have the user connect the Expo account that owns it. Then add or verify development profiles in `eas.json`, link the app to that project, confirm the GitHub repository is connected, and start the iOS and Android development builds.
