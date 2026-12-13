@@ -3,4 +3,26 @@
 
 # No need to store the pnpm store twice.
 .local
+.cache/
 .skills/
+.dev/
+.log/
+.agent-guides/
+attached_assets/
+generated-artifacts/
+builds/
+artifacts/stompflow-synth/static-build/
+artifacts/stompflow-synth/platforms/
+artifacts/stompflow-synth/assets/images/icon-generated.png
+
+# Never copy local credentials or signing material into a deployment image.
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.jks
+**/*.p8
+**/*.p12
+**/*.key
+**/*.mobileprovision
+**/*.pem

@@ -43,6 +43,10 @@ yarn-error.log
 testem.log
 /typings
 
+# Keep dated developer logs in source control; deployment archives exclude them separately.
+!.log/
+!.log/**/*.md
+
 # System Files
 .DS_Store
 Thumbs.db
@@ -53,4 +57,5 @@ Thumbs.db
 # Replit
 .cache/
 .local/
-.skills/
+generated-artifacts/
+builds/

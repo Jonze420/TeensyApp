@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "sh -c 'if [ -n \"$REPLIT_EXPO_SESSION_SECRET\" ]; then pnpm exec create-launch login --session \"$REPLIT_EXPO_SESSION_SECRET\" || true; fi' && EXPO_PACKAGER_PROXY_URL=https://$REPLIT_EXPO_DEV_DOMAIN EXPO_PUBLIC_DOMAIN=$REPLIT_DEV_DOMAIN EXPO_PUBLIC_REPL_ID=$REPL_ID REACT_NATIVE_PACKAGER_HOSTNAME=$REPLIT_DEV_DOMAIN pnpm exec expo start --localhost --port \"${PORT:-8081}\"",
     "build": "node scripts/build.js",
+    "export:platforms": "node scripts/export-platforms.cjs",
+    "version:next": "node scripts/version-next.cjs",
     "serve": "node server/serve.js",
     "test:midi": "node --experimental-strip-types --test lib/midi-protocol.test.mjs",
     "test:audio": "node --experimental-strip-types --test lib/pedalboard-graph.test.mjs lib/pedalboard-project.test.mjs",
