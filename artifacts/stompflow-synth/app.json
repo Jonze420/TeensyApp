@@ -3,13 +3,13 @@
     "name": "StompFlow Synth",
     "slug": "stompflow-synth",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "newArchEnabled": true,
     "icon": "./assets/images/icon.png",
     "scheme": "stompflow-synth",
     "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": true
     },
     "android": {},
     "web": {

@@ -15,7 +15,9 @@ export function LoopzWorkspace() {
   const { state, update } = useStudio();
   const loopz = useLoopz();
   const transport = useTransport();
-  const ringSize = Math.max(150, Math.min(width - 70, height * 0.29, 295));
+  const landscape = width > height;
+  const ringSize = Math.max(150, Math.min(width - 70, height * (height < 600 ? 0.36 : 0.29), 295));
+  const ringAreaMinimum = ringSize + 36;
 
   const emergencyStop = async () => {
     await loopz.emergencyStop();
@@ -24,22 +26,27 @@ export function LoopzWorkspace() {
   };
 
   return (
-    <View style={styles.workspace}>
-      <View style={styles.ringArea}>
+    <View style={[styles.workspace, landscape && styles.landscapeWorkspace]}>
+      <View
+        style={[
+          styles.ringArea,
+          { minHeight: ringAreaMinimum },
+          landscape && styles.landscapeRingArea,
+        ]}
+      >
         <LoopzRingBoard
           tracks={loopz.layers}
           progress={loopz.progress}
           size={ringSize}
           onOffset={(id, offsetPct) => loopz.updateLayer(id, { offsetPct })}
         />
+        {!loopz.isHydrated ? <StatusMessage>Restoring offline audio layers…</StatusMessage> : null}
       </View>
-      {!loopz.isHydrated ? (
-        <StatusMessage>Restoring offline audio layers…</StatusMessage>
-      ) : null}
       <LoopzDrawer
         state={state}
         update={update}
         loopz={loopz}
+        landscape={landscape}
         onEmergencyStop={() => { void emergencyStop(); }}
         onOpenProjects={() => router.push('/projects')}
       />
@@ -48,6 +55,8 @@ export function LoopzWorkspace() {
 }
 
 const styles = StyleSheet.create({
-  workspace: { flex: 1, minHeight: 0, justifyContent: 'space-between' },
-  ringArea: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
+  workspace: { flex: 0, justifyContent: 'space-between' },
+  ringArea: { flex: 0, alignItems: 'center', justifyContent: 'center' },
+  landscapeWorkspace: { minHeight: 210, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 12 },
+  landscapeRingArea: { flexBasis: '32%', minWidth: 168, maxWidth: 280, minHeight: 194 },
 });

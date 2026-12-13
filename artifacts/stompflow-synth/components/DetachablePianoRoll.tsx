@@ -175,6 +175,14 @@ export function DetachablePianoRoll({
     drag.setValue({ x: 0, y: 0 });
   }, [detached, drag]);
 
+  useEffect(() => {
+    if (!detached) return;
+    const x = Math.max(-maxX, Math.min(maxX, position.current.x));
+    const y = Math.max(-maxY, Math.min(maxY, position.current.y));
+    position.current = { x, y };
+    drag.setValue({ x, y });
+  }, [detached, drag, maxX, maxY]);
+
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,

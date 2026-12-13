@@ -57,7 +57,8 @@ export function RackWorkspace({
 }) {
   const { state, update } = useStudio();
   const colors = useColors();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const canUseColumns = width >= 760 || (width > height && width >= 640);
   const paneIds = panes.map((pane) => pane.id);
   const saved = state.workspaceLayouts[workspaceId];
   const layout: RackLayout = {
@@ -135,7 +136,6 @@ export function RackWorkspace({
         {orderedPanes.map((pane, index) => {
           const collapsed = layout.collapsed.includes(pane.id);
           const size = layout.sizes[pane.id] ?? 'standard';
-          const canUseColumns = width >= 760;
           const halfWidth = canUseColumns && layout.halfWidth.includes(pane.id);
           const surfaceStyle = halfWidth ? styles.halfPanel : styles.fullPanel;
           return (
@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
   toolbarHint: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16, marginTop: 7 },
   rackGrid: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1 },
   fullPanel: { width: '100%' },
-  halfPanel: { width: '48%', flexGrow: 1, minWidth: 300 },
+  halfPanel: { width: '48%', flexGrow: 1, flexShrink: 1, minWidth: 300 },
   panel: { marginTop: 10, padding: 12 },
   panelHeader: { minHeight: 42, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7, paddingBottom: 9, marginBottom: 10, borderBottomWidth: 1 },
   panelTitle: { flex: 1, minWidth: 90, fontFamily: 'Inter_700Bold', fontSize: 13, letterSpacing: 0.25 },
