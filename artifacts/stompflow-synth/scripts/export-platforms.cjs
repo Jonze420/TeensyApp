@@ -13,6 +13,10 @@ const targets = [
   { platform: 'android', directory: 'android' },
   { platform: 'web', directory: 'pwa' },
 ];
+const requestedPlatform = process.argv[2];
+const selectedTargets = requestedPlatform
+  ? targets.filter((target) => target.platform === requestedPlatform)
+  : targets;
 const buildVersion = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
 const appConfig = JSON.parse(
   fs.readFileSync(path.join(projectRoot, 'app.json'), 'utf8'),
@@ -30,6 +34,12 @@ if (
   );
 }
 
+if (selectedTargets.length === 0) {
+  throw new Error(
+    `Unknown export target "${requestedPlatform}". Use ios, android, or web.`,
+  );
+}
+
 function getDirectorySize(directory) {
   if (!fs.existsSync(directory)) return 0;
 
@@ -43,7 +53,7 @@ function getDirectorySize(directory) {
 
 fs.mkdirSync(buildsRoot, { recursive: true });
 
-for (const target of targets) {
+for (const target of selectedTargets) {
   const outputDirectory = path.join(buildsRoot, target.directory);
   const relativeOutputDirectory = path.relative(projectRoot, outputDirectory);
 

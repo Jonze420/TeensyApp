@@ -1,10 +1,19 @@
-import React, { useEffect } from 'react';
-import { Platform, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { MasterTransportBar } from '@/components/StudioUI';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -13,6 +22,7 @@ import { AudioEngineProvider } from '@/contexts/AudioEngineContext';
 import { LoopzProvider } from '@/contexts/LoopzContext';
 import { MidiProvider } from '@/contexts/MidiContext';
 import { TransportProvider } from '@/contexts/TransportContext';
+import colors from '@/constants/colors';
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
@@ -28,8 +38,67 @@ const studioFonts = {
 function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerBackTitle: 'Back' }}>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="(tabs)"
+        options={{
+          headerShown: true,
+          header: () => <MasterTransportBar />,
+        }}
+      />
     </Stack>
+  );
+}
+
+function LoadingScreen() {
+  const rotation = useRef(new Animated.Value(0)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (active) setReduceMotion(enabled);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) return undefined;
+    const animation = Animated.loop(
+      Animated.timing(rotation, {
+        toValue: 1,
+        duration: 1600,
+        easing: Easing.linear,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [reduceMotion, rotation]);
+
+  const rotate = rotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
+  return (
+    <View style={styles.loadingScreen}>
+      <Animated.Image
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+        resizeMode="contain"
+        source={require('../assets/images/icon.png')}
+        style={[styles.loadingLogo, { transform: [{ rotate }] }]}
+      />
+      <Text
+        accessibilityRole="text"
+        accessibilityLiveRegion="polite"
+        style={styles.loadingLabel}
+      >
+        Loading StompFlow Synth
+      </Text>
+    </View>
   );
 }
 
@@ -52,7 +121,7 @@ export default function RootLayout() {
   }, [appReady]);
 
   if (!appReady) {
-    return <View style={{ flex: 1, backgroundColor: '#090a11' }} />;
+    return <LoadingScreen />;
   }
 
   return (
@@ -79,3 +148,21 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  loadingScreen: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 20,
+    backgroundColor: colors.dark.background,
+  },
+  loadingLogo: { width: 144, height: 144 },
+  loadingLabel: {
+    color: colors.dark.secondary,
+    fontFamily: 'Inter_700Bold',
+    fontSize: 12,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+  },
+});
