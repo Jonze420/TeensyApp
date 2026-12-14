@@ -6,6 +6,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 
 - `pnpm --filter @workspace/stompflow-synth run dev` — run the mobile Expo app
 - `pnpm --filter @workspace/stompflow-synth run export:platforms` — export iOS, Android, and web bundles into the excluded `builds/` folder
+- `pnpm --filter @workspace/stompflow-synth run export:web` — build the static web folder used by publishing
 - `pnpm --filter @workspace/stompflow-synth run version:next` — increment the shared build revision for a coordinated platform build
 - `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
 - `pnpm run typecheck` — full typecheck across all packages
@@ -35,6 +36,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - `artifacts/stompflow-synth/contexts/TransportContext.tsx` — global sequencer transport and MIDI-clock synchronization
 - `artifacts/stompflow-synth/platforms/` — iOS, Android, and PWA/web device-development notes and shared build-version source
 - `builds/stompflow-synth/{ios,android,pwa}/` — ignored local platform export outputs
+- Static publishing runs `export:web` before build and serves `builds/stompflow-synth/pwa/`
 - `.dev/` — rolling dated project notes; `.log/` — detailed dated developer logs; `.skills/` — downloaded/generated skill collection
 - `.agent-guides/MULTI-LLM-HANDOFF.md` — agent role, handoff, and verification guide
 - `artifacts/api-server/` and `lib/db/` — existing workspace API and database packages

@@ -18,6 +18,10 @@ The exported iOS and Android folders contain JavaScript/assets, not signed
 profile. Build outputs and local workspace material are excluded from EAS and
 Replit deployment inputs.
 
+The root static publish config runs the web-only export first, then serves
+`builds/stompflow-synth/pwa/`. This is a static web export, not yet an
+installable/offline PWA.
+
 ## Build commands
 
 Export all three JavaScript targets:

@@ -1,8 +1,10 @@
 modules = ["nodejs-24", "python-base-3.13"]
 
 [deployment]
+build = "pnpm --filter @workspace/stompflow-synth run export:web"
 router = "application"
-deploymentTarget = "autoscale"
+deploymentTarget = "static"
+publicDir = "builds/stompflow-synth/pwa"
 
 [deployment.postBuild]
 args = ["pnpm", "store", "prune"]
