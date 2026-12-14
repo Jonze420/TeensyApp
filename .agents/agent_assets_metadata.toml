@@ -14,3 +14,31 @@ mtime_ms = 1797253663221
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:9e754239-a14a-49e8-bc27-7013a3723046/25389b5b-7c88-4077-ab58-86f265ffaf9b/e05377ff-dd38-4201-85f6-f070248cc87d"
 storage_version_token = "1797253765356192"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "z_cP8yvweufS2CWQ9L0SR"
+uri = "file://builds/stompflow-synth/stompflow-synth-store-upload-pack-1.0.0-rev2.zip"
+type = "unspecified"
+title = "StompFlow Synth Store Upload Pack"
+description = "23-file pack with requested header and screenshot sizes, Google/Huawei and Amazon-specific assets, icons, README, and the store-field Markdown."
+logical_id = "a86b47c7-8352-475e-9503-a4cbcdc32d45"
+content_hash = "sha256:e27bf2ed8e9608a02cf07a978cac8b5501282bc8bab2f80f6f971638e9ba6566"
+size = 4487842
+mtime_ms = 1797258328548
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:9e754239-a14a-49e8-bc27-7013a3723046/a86b47c7-8352-475e-9503-a4cbcdc32d45/9ee9192c-ae44-4f2b-afaf-97ca963bb43f"
+storage_version_token = "1797258407141632"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "jd7mXUeWWQew46-zxI8qS"
+uri = "file://artifacts/stompflow-synth/platforms/store/STORE-SUBMISSION-FIELDS.md"
+type = "text"
+title = "Store Submission Fields"
+description = "Ready-to-copy Google Play, Apple, Amazon, Samsung, and Huawei listing copy, with known identifiers and owner-only fields clearly marked."
+logical_id = "620e47f5-f549-4b44-ba72-9e9951240902"
+content_hash = "sha256:0f1f4472a2af28c9714e0bf903a75f548704172e13ecf583bf2503fb043a5689"
+size = 17261
+mtime_ms = 1797258274347
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:9e754239-a14a-49e8-bc27-7013a3723046/620e47f5-f549-4b44-ba72-9e9951240902/019a3439-7ead-4645-ba7c-0d646f5d3152"
+storage_version_token = "1797258407603337"
+content_type = "text/markdown"
