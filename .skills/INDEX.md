@@ -25,3 +25,7 @@ For each future skill used, generated, or downloaded:
 1. Keep its files under `.skills/<skill-name>/`.
 2. Add its source, date, and short purpose here.
 3. Keep `.skills/` excluded from app build and deployment inputs.
+
+## Used skills
+
+- **media-generation** — source: Replit-provided `.local/skills/media-generation`; used 2026-12-14 to create original StompFlow Synth store-header artwork.

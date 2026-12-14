@@ -22,6 +22,9 @@ The root static publish config runs the web-only export first, then serves
 `builds/stompflow-synth/pwa/`. This is a static web export, not yet an
 installable/offline PWA.
 
+Store artwork, platform-specific screenshot sets, and submission-field drafts
+are documented in [store/](store/).
+
 ## Build commands
 
 Export all three JavaScript targets:
