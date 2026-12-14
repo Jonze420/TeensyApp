@@ -143,7 +143,9 @@ Google Play accepts screenshots in portrait or landscape ratios of 9:16 or 16:9.
 | Primary category | Suggested: **Music**; confirm the current category choices. |
 | Bundle ID | `org.stompflow.synth` |
 | SKU | **OWNER TO SET**; unique internal identifier. |
-| Screenshots | Use `screenshots/` versions `1206x2622` / `2622x1206` for iPhone and `2064x2752` / `2752x2064` for 13-inch iPad. These requested sizes match Apple's documented medium Dynamic Island iPhone and 13-inch iPad display classes. |
+| iPhone screenshots | Use `apple/iphone/synth-landscape-2556x1179.png` and `apple/iphone/synth-portrait-1179x2556.png`, or the existing `screenshots/` pair at 2622 × 1206 / 1206 × 2622. |
+| iPad screenshots | Use `apple/ipad/synth-landscape-2732x2048.png` and `apple/ipad/synth-portrait-2048x2732.png`, or the existing `screenshots/` pair at 2752 × 2064 / 2064 × 2752. Confirm the available screenshot display class in App Store Connect. |
+| App Previews | `apple/app-preview-frames/` contains still frames at 1920 × 886 landscape and 886 × 1920 portrait. These PNGs are references only; App Store Connect App Previews require video files. |
 | App icon | `icons/apple-icon-1024.png` (1024 × 1024 PNG without alpha). |
 | Support URL | **OWNER TO PROVIDE; required.** |
 | Privacy Policy URL | **OWNER TO PROVIDE; required.** |
@@ -154,7 +156,7 @@ Google Play accepts screenshots in portrait or landscape ratios of 9:16 or 16:9.
 | Export compliance | Current `app.json` sets `ITSAppUsesNonExemptEncryption` to `false`. Confirm the App Store Connect export-compliance answers against the final binary and actual cryptography; the config value is not a substitute for the questionnaire. |
 | Review notes | `The app can be tested with its on-screen keyboard without MIDI hardware. Microphone permission is requested only when live input or recording is enabled. No sign-in is required for the core flow.` Confirm this remains accurate for the submitted build. |
 
-Apple supports up to 10 screenshots per device size and requires at least one screenshot for an iPhone with Dynamic Island (medium display) and, because this app supports tablets, one for the 13-inch iPad display. The screenshots in this pack are web-rendered and must be checked on native builds before submission.
+Apple supports up to 10 screenshots per device size and requires at least one screenshot for an iPhone with Dynamic Island (medium display) and, because this app supports tablets, one for the 13-inch iPad display. This pack includes the additional user-requested 2556 × 1179 / 1179 × 2556 and 2732 × 2048 / 2048 × 2732 pairs, plus the earlier 2622 × 1206 / 1206 × 2622 and 2752 × 2064 / 2064 × 2752 pairs. The screenshots are web-rendered and must be checked on native builds before submission. The preview-size PNG frames are not App Preview videos.
 
 ### Amazon Appstore
 
@@ -237,6 +239,7 @@ Before answering Apple App Privacy, Google Play Data safety, Amazon, Samsung, or
 - [ ] Complete Apple App Privacy and Google Play Data safety from a final SDK/data-flow review.
 - [ ] Verify all permission descriptions and reviewer notes against the final native builds.
 - [ ] Capture or verify screenshots on actual iOS and Android native builds; the current pack was rendered from the shared Expo web export.
+- [ ] Create App Preview videos at the selected Apple device resolutions; the included preview-size files are still-image frames only.
 - [ ] Build and test signed iOS and Android store binaries. No `.ipa` or `.aab` is included in this pack.
 - [ ] Confirm each store portal accepts the asset sizes for the selected device categories.
 
