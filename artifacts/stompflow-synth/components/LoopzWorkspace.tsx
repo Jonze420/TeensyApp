@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LoopzDrawer } from '@/components/LoopzDrawer';
@@ -15,9 +15,13 @@ export function LoopzWorkspace() {
   const { state, update } = useStudio();
   const loopz = useLoopz();
   const transport = useTransport();
+  const [requestedLayerId, setRequestedLayerId] = useState<string | null>(null);
   const landscape = width > height;
   const ringSize = Math.max(150, Math.min(width - 70, height * (height < 600 ? 0.36 : 0.29), 295));
   const ringAreaMinimum = ringSize + 36;
+  const selectedLayerId = loopz.layers.some((layer) => layer.id === requestedLayerId)
+    ? requestedLayerId
+    : loopz.layers[0]?.id ?? null;
 
   const emergencyStop = async () => {
     await loopz.emergencyStop();
@@ -38,6 +42,8 @@ export function LoopzWorkspace() {
           tracks={loopz.layers}
           progress={loopz.progress}
           size={ringSize}
+          selectedId={selectedLayerId}
+          onSelect={setRequestedLayerId}
           onOffset={(id, offsetPct) => loopz.updateLayer(id, { offsetPct })}
         />
         {!loopz.isHydrated ? <StatusMessage>Restoring offline audio layers…</StatusMessage> : null}
@@ -46,6 +52,8 @@ export function LoopzWorkspace() {
         state={state}
         update={update}
         loopz={loopz}
+        selectedLayerId={selectedLayerId}
+        onSelectLayer={setRequestedLayerId}
         landscape={landscape}
         onEmergencyStop={() => { void emergencyStop(); }}
         onOpenProjects={() => router.push('/projects')}
