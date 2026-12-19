@@ -59,3 +59,7 @@ For each future skill used, generated, or downloaded:
 - **mobile-ui** — source: Replit-provided `.local/skills/mobile-ui`; preserved touch-first performance controls and compact native menus. Archived the sheet reference under `.skills/mobile-ui/references/`.
 - **make-ui-responsive-across-devices** — source: workspace custom skill; checked narrow iPhone portrait and landscape layouts.
 - **meet-an-accessibility-baseline** — source: workspace custom skill; retained accessible menu labels and readable touch controls.
+
+## iOS and Android target exports · 2026-12-19
+
+- **Expo MCP integration** — source: `.local/integration_skills/expo_f8e72926_mcp`; used to inspect the connected Expo project's prior iOS/Android build history and native build requirements. Archived as `.skills/expo-mcp/SKILL.md`.
