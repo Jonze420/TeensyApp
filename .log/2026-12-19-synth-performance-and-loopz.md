@@ -68,3 +68,43 @@ for (const message of rpnMessages) await midi.sendMidiMessage(message);
 ## Native verification limit
 
 The preview and static export do not prove native BLE/USB MIDI, audio latency, microphone behavior, or screen-orientation locks. No EAS build was started and no store submission was made.
+
+## Canvas reference refresh
+
+**Date:** 2026-12-19  
+**Scope:** Update the selected `SynthStudioRefined` design frame after the new Expo synth build landed.
+
+### Decisions
+
+1. Kept the existing StompFlow styling and selected frame rather than creating another canvas component.
+2. Matched the new app shell: permanent Play / Stop All / Rec / Options controls, a second row of Input / Output / Save / Load menus, and Options-based quick navigation instead of the old bottom bar.
+3. Kept pitch and modulation controls attached to the Performance Deck alongside the touch keyboard. This makes the deck one usable rack module instead of scattering its performance controls among unrelated panels.
+4. Made deck size selectable (compact, standard, large). Detach turns the deck into a floating panel; its Move handle supports pointer dragging and arrow-key movement, and Dock returns it to the rack.
+5. Used the exact 16 factory voice names and categories in the Expo source instead of the old three-preset list. Each selected voice has a distinct illustrative waveform; the preview does not synthesize audio.
+6. Kept BLE/USB MIDI and LOOPZ recording explicitly marked as visual-preview-only in the canvas. The real transport and recorder remain in the app.
+
+### Implementation
+
+- Reordered actual rack cards from the rack layout controls using CSS grid item order.
+- Consolidated the parameter controls into the grouped 23-control matrix and removed the duplicate quick matrix.
+- Made pitch/mod sliders controlled by local preview state, with independent targets and selectable ±2 / ±5 / ±12 / ±24 pitch ranges.
+- Retained the existing Sequence, Effects, LOOPZ, Library, Projects, orientation, theme, and detachable piano-roll views.
+
+Representative deck controls:
+
+```tsx
+<button
+  className="sf-deck-detach"
+  aria-pressed={performanceDeckDetached}
+  onClick={() => setPerformanceDeckDetached((detached) => !detached)}
+>
+  {performanceDeckDetached ? "DOCK" : "DETACH"}
+</button>
+```
+
+### Verification
+
+- `pnpm --filter @workspace/mockup-sandbox run typecheck` passed.
+- Restarted the managed Component Preview Server and confirmed the preview route returned HTTP 200.
+- Captured phone (450 × 910) and desktop (1024 × 768) views after waiting 15 seconds for rendering. The screenshots showed the updated compact toolbar, 16-voice indicator, one Performance Deck containing both wheels and keyboard, and the grouped synth matrix. Browser output contained only the standard React DevTools informational message.
+- Code inspection confirmed the 16 voice picker entries match the Expo factory-bank data. Hardware scan, MIDI output, audio playback, and LOOPZ capture are not interactive in the canvas prototype.

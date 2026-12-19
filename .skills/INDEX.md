@@ -40,3 +40,14 @@ For each future skill used, generated, or downloaded:
 - **mockup-sandbox** — source: Replit-provided `.local/skills/mockup-sandbox`; used 2026-12-19 to verify the design prototype workflow.
 - **follow-up-tasks** — source: Replit-provided `.local/skills/follow-up-tasks`; used 2026-12-19 to propose the next optional preview tasks.
 - **media-generation** — source: Replit-provided `.local/skills/media-generation`; used 2026-12-14 to create original StompFlow Synth store-header artwork.
+
+## Canvas design refresh · 2026-12-19
+
+- **design** — source: Replit-provided `.local/skills/design`; coordinated an in-place visual refresh of the selected synth frame.
+- **delegation** — source: Replit-provided `.local/skills/delegation`; scoped the focused design implementation to the existing mockup component and styles.
+- **canvas** — source: Replit-provided `.local/skills/canvas`; maintained the selected iframe and presented the updated frame.
+- **mockup-sandbox** — source: Replit-provided `.local/skills/mockup-sandbox`; updated and verified the live component preview.
+- **mobile-ui** — source: Replit-provided `.local/skills/mobile-ui`; refined the touch-oriented, detachable performance controls.
+- **make-ui-responsive-across-devices** — source: workspace custom skill; checked phone and desktop layouts.
+- **meet-an-accessibility-baseline** — source: workspace custom skill; retained focus-visible controls, control names, and keyboard operation.
+- **workflows** — source: Replit-provided `.local/skills/workflows`; restarted and verified the managed mockup preview server.

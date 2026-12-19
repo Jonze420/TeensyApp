@@ -1,10 +1,23 @@
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import "./SynthStudioRefined.css";
 
 const presets = [
-  { code: "A042", name: "Glass Arp", type: "DIGITAL / PLUCK" },
-  { code: "A018", name: "Soft Current", type: "ANALOG / PAD" },
-  { code: "B107", name: "Afterglow", type: "DIGITAL / LEAD" },
+  { code: "11", name: "ANALOG BRASS", type: "BRASS" },
+  { code: "12", name: "DIGITAL BELL PAD", type: "PAD" },
+  { code: "13", name: "FM E. PIANO", type: "PAD" },
+  { code: "14", name: "RESONANT BASS", type: "BASS" },
+  { code: "15", name: "SYNTH STRINGS", type: "PAD" },
+  { code: "16", name: "FUNK CLAVINET", type: "LEAD" },
+  { code: "17", name: "CYBER LEAD", type: "LEAD" },
+  { code: "18", name: "SPACE WIND", type: "FX" },
+  { code: "19", name: "WARM ORGAN", type: "KEYS" },
+  { code: "20", name: "PULSE PLUCK", type: "PLUCK" },
+  { code: "21", name: "GLASS KEYS", type: "KEYS" },
+  { code: "22", name: "DARK SUB", type: "BASS" },
+  { code: "23", name: "DETUNED SAW", type: "LEAD" },
+  { code: "24", name: "VOCAL PAD", type: "PAD" },
+  { code: "25", name: "BRASS STAB", type: "BRASS" },
+  { code: "26", name: "LOW REED", type: "BASS" },
 ];
 
 const waveform = [12, 20, 28, 15, 9, 18, 30, 22, 12, 8, 17, 25, 13, 21, 31, 16, 10, 22, 28, 14, 9, 18, 26, 15, 11, 24, 31, 17, 12, 20, 28, 16, 10, 21, 30, 15];
@@ -104,7 +117,13 @@ export default function SynthStudioRefined() {
     const requested = new URLSearchParams(window.location.search).get("tab");
     return ["Synth", "Sequence", "Effects", "LOOPZ", "Library", "Projects"].includes(requested ?? "") ? requested as string : "Synth";
   });
-  const [theme, setTheme] = useState<"noir" | "daylight">(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("theme") === "daylight" ? "daylight" : "noir");
+  const themeChoices = ["neon_noir", "daylight", "aurora_slate", "dw8000_vintage", "nocturne_brass"] as const;
+  type StudioTheme = typeof themeChoices[number];
+  const [theme, setTheme] = useState<StudioTheme>(() => {
+    if (typeof window === "undefined") return "neon_noir";
+    const requested = new URLSearchParams(window.location.search).get("theme");
+    return themeChoices.includes(requested as StudioTheme) ? requested as StudioTheme : "neon_noir";
+  });
   const [orientation, setOrientation] = useState<"portrait" | "landscape">(() => {
     if (typeof window === "undefined") return "portrait";
     const requested = new URLSearchParams(window.location.search).get("orientation");
@@ -113,6 +132,9 @@ export default function SynthStudioRefined() {
   const [orientationPinned, setOrientationPinned] = useState(() => typeof window !== "undefined" && ["landscape", "portrait"].includes(new URLSearchParams(window.location.search).get("orientation") ?? ""));
   const [viewportIsPortrait, setViewportIsPortrait] = useState(() => typeof window === "undefined" || window.innerHeight >= window.innerWidth);
   const [arp, setArp] = useState("OFF");
+  const [arpOctaves, setArpOctaves] = useState(1);
+  const [arpRate, setArpRate] = useState("1/16");
+  const [arpLatch, setArpLatch] = useState(false);
   const [cutoff, setCutoff] = useState(68);
   const [resonance, setResonance] = useState(36);
   const [bpm, setBpm] = useState(124);
@@ -127,7 +149,7 @@ export default function SynthStudioRefined() {
   const [recording, setRecording] = useState(false);
   const [libraryMode, setLibraryMode] = useState<"patches" | "patterns">("patches");
   const [libraryQuery, setLibraryQuery] = useState("");
-  const [favoritePatches, setFavoritePatches] = useState(["A042"]);
+  const [favoritePatches, setFavoritePatches] = useState(["11"]);
   const [projectName, setProjectName] = useState("MIDNIGHT / PASS 01");
   const [projects, setProjects] = useState(["Glass Arp — 08:41", "Soft Current — Yesterday"]);
   const [loopzLayers, setLoopzLayers] = useState<LoopzLayer[]>(initialLoopzLayers);
@@ -138,7 +160,33 @@ export default function SynthStudioRefined() {
   const projectImportRef = useRef<HTMLInputElement>(null);
   const loopRingRef = useRef<HTMLDivElement>(null);
   const [heldKey, setHeldKey] = useState<number | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [activeMenu, setActiveMenu] = useState<"input" | "output" | "save" | "load" | null>(null);
+  const [pitchTarget, setPitchTarget] = useState("PITCH BEND");
+  const [modTarget, setModTarget] = useState("LFO PITCH");
+  const [pitchWheelValue, setPitchWheelValue] = useState(50);
+  const [modWheelValue, setModWheelValue] = useState(30);
+  const [bendRange, setBendRange] = useState(2);
+  const [rackCollapsed, setRackCollapsed] = useState<string[]>([]);
+  const [rackOrder, setRackOrder] = useState(["Voice Bank", "Performance Deck", "Synthesis Matrix", "Arpeggiator"]);
+  const [rackSize, setRackSize] = useState<"compact" | "standard" | "tall">("standard");
+  const [performanceDeckSize, setPerformanceDeckSize] = useState<"compact" | "standard" | "large">("standard");
+  const [performanceDeckDetached, setPerformanceDeckDetached] = useState(false);
+  const [performanceDeckPosition, setPerformanceDeckPosition] = useState({ left: 50, top: 50 });
+  const performanceDragStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [pianoRollOpen, setPianoRollOpen] = useState(false);
+  const [matrixValues, setMatrixValues] = useState<Record<string, number>>({
+    osc1Wave: 8, osc2Wave: 1, osc2Interval: 0, osc2Detune: 12, oscMix: 50, noiseLevel: -36,
+    filterEnv: 3, filterAttack: 0.05, filterDecay: 0.6, filterSustain: 30, filterRelease: 0.4,
+    ampAttack: 0.02, ampDecay: 0.4, ampSustain: 70, ampRelease: 0.5,
+    lfoRate: 4.5, pitchDepth: 8, filterDepth: 150, delayTime: 0.15, feedback: 35, wetMix: 30,
+  });
   const preset = presets[presetIndex];
+  const voiceWaveform = waveform.map((height, index) => {
+    const voiceAccent = ((index * (presetIndex + 3) + presetIndex * 5) % 13) - 6;
+    const voiceLevel = 0.72 + (presetIndex % 5) * 0.11;
+    return Math.max(5, Math.min(34, Math.round(height * voiceLevel + voiceAccent)));
+  });
   const selectedLayer = loopzLayers.find((layer) => layer.id === selectedLayerId) ?? null;
 
   useEffect(() => {
@@ -159,6 +207,38 @@ export default function SynthStudioRefined() {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(""), 1450);
+  };
+  const toggleRackPane = (pane: string) => setRackCollapsed((items) => items.includes(pane) ? items.filter((item) => item !== pane) : [...items, pane]);
+  const moveRackPane = (pane: string, direction: -1 | 1) => setRackOrder((items) => {
+    const index = items.indexOf(pane);
+    const next = index + direction;
+    if (index < 0 || next < 0 || next >= items.length) return items;
+    const copy = [...items];
+    [copy[index], copy[next]] = [copy[next], copy[index]];
+    return copy;
+  });
+  const startPerformanceDeckDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    performanceDragStart.current = {
+      x: event.clientX,
+      y: event.clientY,
+      left: performanceDeckPosition.left,
+      top: performanceDeckPosition.top,
+    };
+  };
+  const movePerformanceDeck = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const start = performanceDragStart.current;
+    if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const viewportWidth = typeof window === "undefined" ? 1 : window.innerWidth;
+    const viewportHeight = typeof window === "undefined" ? 1 : window.innerHeight;
+    setPerformanceDeckPosition({
+      left: Math.min(92, Math.max(8, start.left + ((event.clientX - start.x) / viewportWidth) * 100)),
+      top: Math.min(88, Math.max(12, start.top + ((event.clientY - start.y) / viewportHeight) * 100)),
+    });
+  };
+  const endPerformanceDeckDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    performanceDragStart.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
   const updateLoopzLayer = (id: string, changes: Partial<LoopzLayer>) => {
@@ -334,14 +414,14 @@ export default function SynthStudioRefined() {
         setLoopzLayers((layers) => [...layers, layer]);
         setSelectedLayerId(layer.id);
       }
-      showToast("Take added to LOOPZ");
+      showToast("Demo layer added; no audio was captured");
     } else {
       if (loopzLayers.length >= 8) {
         showToast("LOOPZ holds up to 8 layers");
         return;
       }
       setRecording(true);
-      showToast("LOOPZ is recording");
+      showToast("Demo record state only; no audio is captured");
     }
   };
 
@@ -368,110 +448,183 @@ export default function SynthStudioRefined() {
     { label: "Projects", icon: "◫" },
   ];
   const pageCopy: Record<string, { title: string; subtitle: string; eyebrow: string; chip: string }> = {
-    Synth: { title: "Synth", subtitle: "Play, shape, save your sound.", eyebrow: "STOMPFLOW STUDIOS / DW-8000", chip: "VOICE 04" },
+    Synth: { title: "Synth", subtitle: "Play, shape, save your sound.", eyebrow: "STOMPFLOW STUDIOS / DW-8000", chip: `${presets.length} FACTORY VOICES` },
     Sequence: { title: "Sequence", subtitle: "Four tracks. One pocket. Your pattern.", eyebrow: "JAMFLOW AD-202 / 24 PPQN", chip: `${bpm} BPM` },
     Effects: { title: "Pedalboard", subtitle: "Shape the shared signal, then save it with the session.", eyebrow: "STOMPFLOW / SIGNAL PATH", chip: "3 PEDALS" },
-    LOOPZ: { title: "LOOPZ", subtitle: "Capture, layer, and arrange audio on this device.", eyebrow: "STOMPFLOW STUDIOS / OFFLINE LOOPER", chip: `${loopzLayers.length} LAYERS` },
-    Library: { title: "Library", subtitle: "Patches and patterns, ready for the next session.", eyebrow: "LOCAL STUDIO / PATCH BANK", chip: "24 ITEMS" },
+    LOOPZ: { title: "LOOPZ", subtitle: "Arrange session layers. Audio capture is unavailable in this visual prototype.", eyebrow: "STOMPFLOW STUDIOS / LOOPZ PREVIEW", chip: `${loopzLayers.length} LAYERS` },
+    Library: { title: "Library", subtitle: "Patches and patterns, ready for the next session.", eyebrow: "LOCAL STUDIO / PATCH BANK", chip: `${presets.length} FACTORY VOICES` },
     Projects: { title: "Projects", subtitle: "Keep the whole session portable in .420.", eyebrow: "STOMPFLOW STUDIOS / PROJECTS", chip: "OFFLINE" },
   };
   const copy = pageCopy[activeTab];
 
-  const synthWorkspace = (
-    <div className="sf-synth-grid">
-      <div className="sf-synth-col">
-        <section className="sf-voice-card">
-          <div className="sf-voice-top">
-            <span className="sf-label-mini">ACTIVE VOICE <span className="sf-count">01 / 24</span></span>
-            <button className="sf-round sf-small-round" aria-label="Toggle voice bank" onClick={() => setVoiceOpen(!voiceOpen)}>
-              {voiceOpen ? "⌃" : "⌄"}
-            </button>
+  const performanceDeck = (
+    <section
+      className={`sf-panel sf-performance-panel deck-${performanceDeckSize} ${performanceDeckDetached ? "is-detached" : ""} ${rackCollapsed.includes("Performance Deck") ? "rack-pane-collapsed" : ""}`}
+      aria-label="Performance Deck"
+      style={{ order: rackOrder.indexOf("Performance Deck") }}
+    >
+      <div className="sf-section-head sf-panel-title sf-performance-heading">
+        <div>
+          <span className="sf-section-title">Performance deck</span>
+          <span className="sf-section-meta">PITCH · MOD · TOUCH KEYS</span>
+        </div>
+        <div className="sf-performance-tools">
+          <div className="sf-deck-size" role="group" aria-label="Performance deck size">
+            {(["compact", "standard", "large"] as const).map((size) => (
+              <button key={size} className={performanceDeckSize === size ? "selected" : ""} aria-label={`${size} performance deck size`} aria-pressed={performanceDeckSize === size} onClick={() => setPerformanceDeckSize(size)}>{size === "compact" ? "S" : size === "standard" ? "M" : "L"}</button>
+            ))}
           </div>
-          <div className="sf-voice-main">
-            <div className="sf-patch-ident">
-              <span className="sf-patch-code">{preset.code}</span>
-              <span className="sf-patch-name">{preset.name}</span>
-              <span className="sf-patch-type">{preset.type}</span>
-            </div>
-            <div className="sf-patch-arrows">
-              <button className="sf-arrow" aria-label="Previous voice" onClick={() => changePreset(-1)}>‹</button>
-              <button className="sf-arrow" aria-label="Next voice" onClick={() => changePreset(1)}>›</button>
-            </div>
-          </div>
-          <div className="sf-wave" aria-label="Voice waveform">
-            {waveform.map((height, index) => <span key={index} style={{ "--h": `${height}px` } as CSSProperties} />)}
-          </div>
-          <div className="sf-voice-footer">
-            <span>DW-8000 <strong>·</strong> FACTORY BANK A</span>
-            <span><strong>◉</strong> READY</span>
-          </div>
-          {voiceOpen && (
-            <div className="sf-voice-list">
-              {presets.map((item, index) => (
-                <button key={item.code} className={`sf-voice-option ${index === presetIndex ? "selected" : ""}`} onClick={() => { setPresetIndex(index); setVoiceOpen(false); }}>
-                  <span><b>{item.code}</b>{item.name}</span>
-                  <small>{item.type}</small>
-                </button>
-              ))}
-            </div>
+          {performanceDeckDetached && (
+            <button
+              className="sf-deck-move"
+              aria-label="Move detached performance deck"
+              onPointerDown={startPerformanceDeckDrag}
+              onPointerMove={movePerformanceDeck}
+              onPointerUp={endPerformanceDeckDrag}
+              onPointerCancel={endPerformanceDeckDrag}
+              onKeyDown={(event) => {
+                const delta = event.shiftKey ? 5 : 2;
+                if (event.key === "ArrowLeft") setPerformanceDeckPosition((position) => ({ ...position, left: Math.max(8, position.left - delta) }));
+                if (event.key === "ArrowRight") setPerformanceDeckPosition((position) => ({ ...position, left: Math.min(92, position.left + delta) }));
+                if (event.key === "ArrowUp") setPerformanceDeckPosition((position) => ({ ...position, top: Math.max(12, position.top - delta) }));
+                if (event.key === "ArrowDown") setPerformanceDeckPosition((position) => ({ ...position, top: Math.min(88, position.top + delta) }));
+              }}
+            >MOVE</button>
           )}
-        </section>
-
-        <section className="sf-panel sf-keyboard-panel">
-          <div className="sf-section-head sf-tight-head">
-            <span className="sf-section-title">Performance keys</span>
-            <span className="sf-section-meta">TOUCH TO PLAY</span>
-          </div>
-          <div className="sf-keyboard-top">
-            <div className="sf-octave-control">
-              <span>OCTAVE</span>
-              <button aria-label="Lower octave" onClick={() => setOctave(Math.max(1, octave - 1))}>−</button>
-              <b>C{octave}</b>
-              <button aria-label="Raise octave" onClick={() => setOctave(Math.min(7, octave + 1))}>+</button>
+          <button className="sf-deck-detach" aria-pressed={performanceDeckDetached} onClick={() => setPerformanceDeckDetached((detached) => !detached)}>{performanceDeckDetached ? "DOCK" : "DETACH"}</button>
+        </div>
+      </div>
+      <div className="sf-wheel-deck">
+        {[
+          { label: "PITCH", target: pitchTarget, setTarget: setPitchTarget, value: pitchWheelValue, setValue: setPitchWheelValue, options: ["PITCH BEND", "OSC 2 TUNE", "FILTER CUTOFF"] },
+          { label: "MOD", target: modTarget, setTarget: setModTarget, value: modWheelValue, setValue: setModWheelValue, options: ["LFO PITCH", "LFO FILTER", "FILTER CUTOFF", "RESONANCE", "DELAY MIX"] },
+        ].map((wheel) => (
+          <div className="sf-wheel-unit" key={wheel.label}>
+            <div className="sf-wheel-title"><b>{wheel.label}</b><span>{wheel.value}%</span></div>
+            <div className="sf-wheel-body">
+              <div className={`sf-wheel-track ${wheel.label === "PITCH" ? "pitch" : "mod"}`}>
+                <input className="sf-wheel-range" aria-label={`${wheel.label} performance wheel value`} aria-valuetext={`${wheel.value} percent`} type="range" min="0" max="100" step="1" value={wheel.value} style={{ "--pct": `${wheel.value}%` } as CSSProperties} onChange={(event) => wheel.setValue(Number(event.target.value))} />
+              </div>
+              <label className="sf-wheel-label">ASSIGN TO
+                <select aria-label={`${wheel.label} wheel assignment`} value={wheel.target} onChange={(event) => wheel.setTarget(event.target.value)}>
+                  {wheel.options.map((option) => <option key={option}>{option}</option>)}
+                </select>
+              </label>
             </div>
-            <span className="sf-hold-hint">HOLD A KEY</span>
           </div>
-          <div className="sf-keybed">
-            {["C", "D", "E", "F", "G", "A", "B"].map((note, index) => (
-              <button key={note} className={`sf-white-key ${heldKey === index * 2 ? "is-held" : ""}`} onPointerDown={() => setHeldKey(index * 2)} onPointerUp={() => setHeldKey(null)} onPointerLeave={() => setHeldKey(null)} aria-label={`Play ${note}${octave}`}>{note}</button>
-            ))}
-            {blackKeyNotes.map((note, index) => (
-              <button key={note} className={`sf-black-key ${heldKey === note ? "is-held" : ""}`} style={{ left: ["9.15%", "23.45%", "51.95%", "66.25%", "80.55%"][index] }} onPointerDown={() => setHeldKey(note)} onPointerUp={() => setHeldKey(null)} onPointerLeave={() => setHeldKey(null)} aria-label={`Play black key ${note}`} />
-            ))}
-          </div>
-        </section>
+        ))}
+        <div className="sf-bend-ranges" role="group" aria-label="Pitch bend range">
+          <span>PITCH BEND RANGE</span>{[2, 5, 12, 24].map((range) => <button key={range} className={bendRange === range ? "selected" : ""} aria-pressed={bendRange === range} onClick={() => setBendRange(range)}>±{range}</button>)}
+        </div>
       </div>
+      <div className="sf-performance-keys sf-keyboard-panel">
+        <div className="sf-keyboard-top">
+          <div className="sf-octave-control">
+            <span>OCTAVE</span>
+            <button aria-label="Lower octave" onClick={() => setOctave(Math.max(1, octave - 1))}>−</button>
+            <b>C{octave}</b>
+            <button aria-label="Raise octave" onClick={() => setOctave(Math.min(7, octave + 1))}>+</button>
+          </div>
+          <span className="sf-hold-hint">HOLD A KEY</span>
+        </div>
+        <div className="sf-keybed">
+          {["C", "D", "E", "F", "G", "A", "B"].map((note, index) => (
+            <button key={note} className={`sf-white-key ${heldKey === index * 2 ? "is-held" : ""}`} onPointerDown={() => setHeldKey(index * 2)} onPointerUp={() => setHeldKey(null)} onPointerLeave={() => setHeldKey(null)} aria-label={`Play ${note}${octave}`}>{note}</button>
+          ))}
+          {blackKeyNotes.map((note, index) => (
+            <button key={note} className={`sf-black-key ${heldKey === note ? "is-held" : ""}`} style={{ left: ["9.15%", "23.45%", "51.95%", "66.25%", "80.55%"][index] }} onPointerDown={() => setHeldKey(note)} onPointerUp={() => setHeldKey(null)} onPointerLeave={() => setHeldKey(null)} aria-label={`Play black key ${note}`} />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 
-      <div className="sf-synth-col">
-        <section className="sf-panel">
-          <div className="sf-section-head sf-panel-title">
-            <span className="sf-section-title">Synthesis matrix</span>
-            <span className="sf-section-meta">LIVE PARAMETERS</span>
+  const synthWorkspace = (
+    <div className={`sf-synth-grid rack-${rackSize}`}>
+      <section className={`sf-voice-card ${rackCollapsed.includes("Voice Bank") ? "rack-pane-collapsed" : ""}`} style={{ order: rackOrder.indexOf("Voice Bank") }}>
+        <div className="sf-voice-top">
+          <span className="sf-label-mini">ACTIVE VOICE <span className="sf-count">{String(presetIndex + 1).padStart(2, "0")} / {presets.length}</span></span>
+          <button className="sf-round sf-small-round" aria-label={voiceOpen ? "Close factory voice picker" : "Open factory voice picker"} aria-expanded={voiceOpen} onClick={() => setVoiceOpen(!voiceOpen)}>{voiceOpen ? "⌃" : "⌄"}</button>
+        </div>
+        <div className="sf-voice-main">
+          <div className="sf-patch-ident">
+            <span className="sf-patch-code">{preset.code}</span>
+            <span className="sf-patch-name">{preset.name}</span>
+            <span className="sf-patch-type">{preset.type}</span>
           </div>
-          <div className="sf-matrix">
-            <label className="sf-dial-card">
-              <span className="sf-dial-head">Cutoff <b className="sf-dial-value">{cutoff * 120} Hz</b></span>
-              <input aria-label="Cutoff frequency" className="sf-slider" type="range" min="0" max="100" value={cutoff} onChange={(event) => setCutoff(Number(event.target.value))} style={{ "--pct": `${cutoff}%` } as CSSProperties} />
-              <span className="sf-scale"><span>LOW</span><span>HIGH</span></span>
-            </label>
-            <label className="sf-dial-card">
-              <span className="sf-dial-head">Resonance <b className="sf-dial-value">{(resonance / 10).toFixed(1)}</b></span>
-              <input aria-label="Resonance" className="sf-slider" type="range" min="0" max="100" value={resonance} onChange={(event) => setResonance(Number(event.target.value))} style={{ "--pct": `${resonance}%` } as CSSProperties} />
-              <span className="sf-scale"><span>SOFT</span><span>SHARP</span></span>
-            </label>
+          <div className="sf-patch-arrows">
+            <button className="sf-arrow" aria-label="Previous voice" onClick={() => changePreset(-1)}>‹</button>
+            <button className="sf-arrow" aria-label="Next voice" onClick={() => changePreset(1)}>›</button>
           </div>
-        </section>
-        <section className="sf-panel sf-arp-card">
-          <div className="sf-section-head sf-panel-title">
-            <span className="sf-section-title">Arpeggiator</span>
-            <span className="sf-section-meta">RATE · 1/16</span>
+        </div>
+        <div className="sf-wave" aria-label={`${preset.name} illustrative waveform preview`}>
+          {voiceWaveform.map((height, index) => <span key={index} style={{ "--h": `${height}px` } as CSSProperties} />)}
+        </div>
+        <div className="sf-voice-footer">
+          <span>DW-8000 <strong>·</strong> FACTORY BANK · {presets.length} VOICES</span>
+          <span><strong>◉</strong> PREVIEW</span>
+        </div>
+        {voiceOpen && (
+          <div className="sf-voice-list" role="listbox" aria-label="Factory voice bank">
+            {presets.map((item, index) => (
+              <button key={item.code} role="option" aria-selected={index === presetIndex} className={`sf-voice-option ${index === presetIndex ? "selected" : ""}`} onClick={() => { setPresetIndex(index); setVoiceOpen(false); }}>
+                <span><b>{item.code}</b>{item.name}</span>
+                <small>{item.type}</small>
+              </button>
+            ))}
           </div>
-          <div className="sf-arp-row">
-            {["OFF", "UP", "DOWN", "UP/DN"].map((mode) => <button key={mode} className={`sf-arp-btn ${arp === mode ? "active" : ""}`} onClick={() => setArp(mode)}>{mode}</button>)}
+        )}
+      </section>
+
+      {!performanceDeckDetached && performanceDeck}
+
+      <section className={`sf-panel sf-matrix-full ${rackCollapsed.includes("Synthesis Matrix") ? "rack-pane-collapsed" : ""}`} style={{ order: rackOrder.indexOf("Synthesis Matrix") }}>
+        <div className="sf-section-head sf-panel-title"><span className="sf-section-title">Synthesis matrix · 23 parameters</span><span className="sf-section-meta">EDITABLE PREVIEW PARAMETERS</span></div>
+        {[
+          { title: "OSCILLATORS · DWGS", controls: [["OSC 1 WAVE", "osc1Wave", 1, 16], ["OSC 2 WAVE", "osc2Wave", 1, 16], ["OSC 2 INTERVAL", "osc2Interval", -24, 24], ["OSC 2 DETUNE", "osc2Detune", -50, 50], ["OSC BLEND", "oscMix", 0, 100], ["NOISE", "noiseLevel", -60, 0]] },
+          { title: "FILTER · ENVELOPE", controls: [["CUTOFF", "cutoff", 40, 12000], ["RESONANCE", "resonance", 0, 15], ["FILTER ENV", "filterEnv", -12, 12], ["FILTER ATTACK", "filterAttack", 0, 3], ["FILTER DECAY", "filterDecay", 0, 4], ["FILTER SUSTAIN", "filterSustain", 0, 100], ["FILTER RELEASE", "filterRelease", 0, 4]] },
+          { title: "AMPLIFIER ENVELOPE", controls: [["AMP ATTACK", "ampAttack", 0, 3], ["AMP DECAY", "ampDecay", 0, 4], ["AMP SUSTAIN", "ampSustain", 0, 100], ["AMP RELEASE", "ampRelease", 0, 4]] },
+          { title: "MODULATION GENERATOR", controls: [["LFO RATE", "lfoRate", 0, 20], ["PITCH DEPTH", "pitchDepth", 0, 100], ["FILTER DEPTH", "filterDepth", 0, 4000]] },
+          { title: "VOICE DELAY", controls: [["TIME", "delayTime", 0, 1.2], ["FEEDBACK", "feedback", 0, 80], ["WET MIX", "wetMix", 0, 100]] },
+        ].map((section) => (
+          <div className="sf-matrix-section" key={section.title}>
+            <h3>{section.title}</h3><div className="sf-matrix-controls">
+              {section.controls.map(([label, key, min, max]) => {
+                const id = String(key);
+                const value = id === "cutoff" ? cutoff * 120 : id === "resonance" ? resonance / 10 : matrixValues[id] ?? 0;
+                const pct = ((value - Number(min)) / (Number(max) - Number(min))) * 100;
+                return <label className="sf-matrix-control" key={id}><span>{label}<b>{Number(value.toFixed(2))}</b></span><input aria-label={String(label)} type="range" min={min} max={max} step={id.toLowerCase().includes("attack") || id.toLowerCase().includes("decay") || id === "delayTime" ? 0.01 : 1} value={value} style={{ "--pct": `${pct}%` } as CSSProperties} onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (id === "cutoff") setCutoff(Math.round(next / 120));
+                  else if (id === "resonance") setResonance(Math.round(next * 10));
+                  else setMatrixValues((values) => ({ ...values, [id]: next }));
+                }} /></label>;
+              })}
+            </div>
           </div>
-          <div className="sf-arp-note"><span className="sf-mint-dot" /> LATCH OFF <span>·</span> 2 OCTAVES</div>
-        </section>
-      </div>
+        ))}
+      </section>
+
+      <section className={`sf-panel sf-arp-card ${rackCollapsed.includes("Arpeggiator") ? "rack-pane-collapsed" : ""}`} style={{ order: rackOrder.indexOf("Arpeggiator") }}>
+        <div className="sf-section-head sf-panel-title">
+          <span className="sf-section-title">Arpeggiator</span>
+          <span className="sf-section-meta">CLOCK · {bpm} BPM</span>
+        </div>
+        <div className="sf-arp-row">
+          {["OFF", "UP", "DOWN", "UP/DOWN"].map((mode) => <button key={mode} className={`sf-arp-btn ${arp === mode ? "active" : ""}`} aria-pressed={arp === mode} onClick={() => setArp(mode)}>{mode}</button>)}
+        </div>
+        <div className="sf-arp-settings">
+          <label>RATE<select aria-label="Arpeggiator rate" value={arpRate} onChange={(event) => setArpRate(event.target.value)}>{["1/4", "1/8", "1/16", "1/32"].map((rate) => <option key={rate}>{rate}</option>)}</select></label>
+          <label>OCTAVES<select aria-label="Arpeggiator octave range" value={arpOctaves} onChange={(event) => setArpOctaves(Number(event.target.value))}>{[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
+          <button className={`sf-arp-latch ${arpLatch ? "active" : ""}`} aria-pressed={arpLatch} onClick={() => setArpLatch(!arpLatch)}>LATCH {arpLatch ? "ON" : "OFF"}</button>
+        </div>
+        <div className="sf-arp-note"><span className="sf-mint-dot" /> {arpLatch ? "LATCH ON" : "LATCH OFF"} <span>·</span> {arpOctaves} OCTAVE{arpOctaves > 1 ? "S" : ""} <span>·</span> {arpRate}</div>
+      </section>
+      <section className="sf-panel sf-rack-tools" style={{ order: 4 }}>
+        <div className="sf-section-head sf-panel-title"><span className="sf-section-title">Rack layout</span><span className="sf-section-meta">MOVABLE PANELS · LOCAL PREVIEW</span></div>
+        <div className="sf-rack-tool-actions"><button onClick={() => setRackSize(rackSize === "compact" ? "standard" : rackSize === "standard" ? "tall" : "compact")}>RACK SIZE · {rackSize.toUpperCase()}</button><span>MOVE · COLLAPSE · RESET</span></div>
+        <div className="sf-rack-order">{rackOrder.map((pane, index) => <div key={pane} className={rackCollapsed.includes(pane) ? "collapsed" : ""}><b>{String(index + 1).padStart(2, "0")} / {pane}</b><span>{rackCollapsed.includes(pane) ? "COLLAPSED" : "OPEN"}</span><button aria-label={`Move ${pane} earlier`} disabled={!index} onClick={() => moveRackPane(pane, -1)}>↑</button><button aria-label={`Move ${pane} later`} disabled={index === rackOrder.length - 1} onClick={() => moveRackPane(pane, 1)}>↓</button><button aria-expanded={!rackCollapsed.includes(pane)} onClick={() => toggleRackPane(pane)}>{rackCollapsed.includes(pane) ? "EXPAND" : "COLLAPSE"}</button></div>)}</div>
+      </section>
     </div>
   );
 
@@ -512,7 +665,7 @@ export default function SynthStudioRefined() {
           <div><span>OUTPUT</span><b>STEREO</b></div>
           <div><span>CLOCK</span><b>24 PPQN</b></div>
         </div>
-        <button className="sf-action-button secondary" onClick={() => showToast("Piano roll opened")}>OPEN PIANO ROLL <span>↗</span></button>
+        <button className="sf-action-button secondary" aria-expanded={pianoRollOpen} onClick={() => setPianoRollOpen(!pianoRollOpen)}>OPEN DETACHED PIANO ROLL <span>↗</span></button>
       </aside>
     </div>
   );
@@ -607,26 +760,30 @@ export default function SynthStudioRefined() {
           })}
         </div>
         <div className="sf-loop-actions">
-          <button className={`sf-action-button ${recording ? "recording" : ""}`} disabled={!recording && loopzLayers.length >= 8} onClick={toggleRecording}>{recording ? "STOP & KEEP TAKE" : "RECORD LAYER"} <span>{recording ? "■" : "●"}</span></button>
+          <button className={`sf-action-button ${recording ? "recording" : ""}`} disabled={!recording && loopzLayers.length >= 8} onClick={toggleRecording}>{recording ? "STOP DEMO TAKE" : "RECORD DEMO LAYER"} <span>{recording ? "■" : "●"}</span></button>
           <button className="sf-action-button secondary" disabled={loopzLayers.length >= 8} onClick={addLoopzLayer}>ADD LAYER <span>＋</span></button>
         </div>
         <div className="sf-file-transfer">
           <div className="sf-transfer-heading"><span>FILE TRANSFER</span><small>OFFLINE · LOCAL</small></div>
           <div className="sf-transfer-row">
-            <span className="sf-transfer-format"><b>LOOPZ</b><small>Layer metadata · .loopz</small></span>
-            <button className="sf-file-button import" onClick={() => loopzImportRef.current?.click()}>IMPORT</button>
+            <span className="sf-transfer-format"><b>LOOPZ PACK</b><small>.loopz · metadata only here</small></span>
+            <button className="sf-file-button import" aria-label="Import .loopz pack" onClick={() => loopzImportRef.current?.click()}>IMPORT</button>
             <button className="sf-file-button export" disabled={!loopzLayers.length} onClick={exportLoopzFile}>EXPORT</button>
           </div>
           <div className="sf-transfer-row">
-            <span className="sf-transfer-format"><b>STUDIO .420</b><small>Studio settings · .420</small></span>
+            <span className="sf-transfer-format"><b>WAV MIX</b><small>Audio render unavailable in prototype</small></span>
+            <button className="sf-file-button import" disabled>WAV MIX</button>
+            <button className="sf-file-button export" onClick={() => showToast("WAV mix export needs real captured audio; unavailable in this prototype")}>EXPORT</button>
+          </div>
+          <div className="sf-transfer-row">
+            <span className="sf-transfer-format"><b>FULL STUDIO SESSION</b><small>StompFlow v4.2.0 · .420</small></span>
             <button className="sf-file-button import" onClick={() => projectImportRef.current?.click()}>IMPORT</button>
             <button className="sf-file-button export" onClick={exportStudioFile}>EXPORT</button>
           </div>
-          <small className="sf-transfer-note">Prototype files store edits only; recorded audio is not embedded.</small>
+          <small className="sf-transfer-note">Prototype notice: LOOPZ exports contain editable layer metadata only. No recorded audio is captured or embedded; WAV mix is not rendered.</small>
           <input ref={loopzImportRef} className="sf-hidden-file-input" type="file" accept=".loopz,.420,.json,application/json" aria-label="Import LOOPZ layer file" onChange={importStudioFile("loopz")} />
-          <input ref={projectImportRef} className="sf-hidden-file-input" type="file" accept=".420,.json,application/json" aria-label="Import StompFlow .420 project" onChange={importStudioFile("project")} />
         </div>
-        <div className="sf-local-note"><span className="sf-mint-dot" /> OFFLINE · STORED ON THIS DEVICE</div>
+        <div className="sf-local-note"><span className="sf-mint-dot" /> DEMO SESSION · AUDIO CAPTURE UNAVAILABLE</div>
       </section>
       <section className="sf-panel sf-layer-panel">
         <div className="sf-section-head sf-panel-title">
@@ -679,7 +836,7 @@ export default function SynthStudioRefined() {
     <div className="sf-library-layout">
       <section className="sf-panel sf-library-tools">
         <div className="sf-library-switch">
-          <button className={libraryMode === "patches" ? "selected" : ""} onClick={() => setLibraryMode("patches")}>PATCHES <span>24</span></button>
+          <button className={libraryMode === "patches" ? "selected" : ""} onClick={() => setLibraryMode("patches")}>PATCHES <span>{presets.length}</span></button>
           <button className={libraryMode === "patterns" ? "selected" : ""} onClick={() => setLibraryMode("patterns")}>PATTERNS <span>08</span></button>
         </div>
         <label className="sf-search"><span>⌕</span><input aria-label="Search library" placeholder="Search this library" value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} /></label>
@@ -707,7 +864,7 @@ export default function SynthStudioRefined() {
           ))}
         </div>
       )}
-      <button className="sf-action-button sf-library-save" onClick={() => showToast(libraryMode === "patches" ? "Current patch saved to Library" : "Current pattern saved to Library")}>SAVE CURRENT {libraryMode === "patches" ? "PATCH" : "PATTERN"} <span>＋</span></button>
+      <button className="sf-action-button sf-library-save" onClick={() => showToast(libraryMode === "patches" ? "Current patch saved to Library" : "Current pattern saved to Library")}>SAVE CURRENT {libraryMode === "patches" ? "PATCH" : "PATTERN"} <span>+</span></button>
     </div>
   );
 
@@ -722,7 +879,7 @@ export default function SynthStudioRefined() {
         <input id="sf-project-name" className="sf-project-input" value={projectName} maxLength={36} onChange={(event) => setProjectName(event.target.value)} />
         <div className="sf-project-actions">
           <button className="sf-action-button" onClick={() => { const name = projectName.trim() || `Session ${projects.length + 1}`; setProjects((items) => [`${name} — just now`, ...items]); showToast("Snapshot saved on this device"); }}>SAVE SNAPSHOT <span>⌑</span></button>
-          <button className="sf-action-button secondary" onClick={() => showToast(`${projectName || "Session"}.420 ready to share`)}>EXPORT .420 <span>↗</span></button>
+          <button className="sf-action-button secondary" onClick={exportStudioFile}>EXPORT .420 <span>↗</span></button>
         </div>
         <div className="sf-format-card"><span className="sf-format-mark">.420</span><div><b>STOMPFLOW STUDIOS · V4.2.0</b><small>Patch · sequence · pedalboard · LOOPZ audio</small></div></div>
       </section>
@@ -740,7 +897,7 @@ export default function SynthStudioRefined() {
           {projects.length === 0 && <div className="sf-empty-state"><span>◫</span><b>No snapshots yet</b><small>Save the active session to keep a local version.</small></div>}
         </div>
         <div className="sf-project-transfer">
-          <button className="sf-quiet-button" onClick={() => showToast("Choose a .420 file to import")}>IMPORT .420</button>
+          <button className="sf-quiet-button" onClick={() => projectImportRef.current?.click()}>IMPORT .420</button>
           <span>MAX FILE SIZE · 40 MB</span>
         </div>
       </section>
@@ -750,44 +907,27 @@ export default function SynthStudioRefined() {
   return (
     <main className={`sf-refined ${orientation === "landscape" ? "is-landscape" : ""} ${isRotated ? "is-rotated" : ""}`} data-theme={theme}>
       <div className="sf-device">
-        <div className="sf-topline sf-mono">
-          <span>9:41</span>
-          <span className="sf-topline-center">STOMPFLOW STUDIOS <i /> SESSION 04</span>
-          <div className="sf-status-icons" aria-label="Mobile network, Wi-Fi, battery">
-            <span className="sf-signal"><i /><i /><i /><i /></span><span className="sf-wifi">◖</span><span className="sf-battery"><b /></span>
+        <header className="sf-permanent-header">
+          <div className={`sf-transport ${playing ? "is-playing" : ""}`}>
+            <div className="sf-transport-state"><span className="sf-live-dot" />{playing ? "RUN" : "IDLE"}</div>
+            <div className="sf-transport-controls">
+              <button className="sf-transport-btn play" aria-label={playing ? "Pause studio preview" : "Play studio preview"} onClick={() => setPlaying(!playing)}><span>{playing ? "Ⅱ" : "▶"}</span>PLAY</button>
+              <button className="sf-transport-btn stop-all" aria-label="Stop all studio preview activity" onClick={() => { setPlaying(false); setRecording(false); setHeldKey(null); showToast("Studio preview stopped"); }}>■ <span>STOP ALL</span></button>
+              <button className={`sf-transport-btn record ${recording ? "recording" : ""}`} aria-label={recording ? "Stop simulated LOOPZ demo layer; audio capture is unavailable" : "Start simulated LOOPZ demo layer; audio capture is unavailable"} onClick={toggleRecording}>● <span>{recording ? "REC…" : "REC"}</span></button>
+              <button className="sf-transport-btn option" aria-expanded={optionsOpen} onClick={() => { setOptionsOpen(!optionsOpen); setActiveMenu(null); }}>OPTIONS</button>
+            </div>
           </div>
-        </div>
-
-        <header className="sf-header">
-          <div className="sf-brand">
-            <div className="sf-mark">S</div>
-            <div><div className="sf-brand-name">STOMPFLOW</div><div className="sf-brand-sub sf-mono">MOBILE STUDIO</div></div>
+          <div className="sf-utility-menus" role="group" aria-label="Studio controls">
+            {(["input", "output", "save", "load"] as const).map((menu) => <button key={menu} className={activeMenu === menu ? "selected" : ""} aria-expanded={activeMenu === menu} onClick={() => setActiveMenu(activeMenu === menu ? null : menu)}>{menu.toUpperCase()}</button>)}
           </div>
-          <div className="sf-header-actions">
-            <button className="sf-header-chip" onClick={() => setTheme(theme === "noir" ? "daylight" : "noir")} aria-label={`Switch to ${theme === "noir" ? "daylight" : "Neon Noir"} theme`}>
-              <span className="sf-theme-mark">{theme === "noir" ? "◐" : "◑"}</span>{theme === "noir" ? "NOIR" : "DAY"}
-            </button>
-            <button className="sf-round" aria-label="Save patch" onClick={() => showToast("Patch saved to Library")}>⌑</button>
-          </div>
+          {activeMenu && <div className="sf-menu-popover" role="region" aria-label={`${activeMenu} menu`}>
+            {activeMenu === "input" && <><b>INPUT PREVIEW</b><span>On-device audio input is not available in this visual prototype.</span><button onClick={() => showToast("Input routing is a prototype preview")}>SYNTH ONLY · PREVIEW</button></>}
+            {activeMenu === "output" && <><b>OUTPUT PREVIEW</b><span>Hardware output is disconnected. No external MIDI or audio device is active.</span><span className="sf-disconnected-tag">DISCONNECTED · PREVIEW</span></>}
+            {activeMenu === "save" && <><b>SAVE SESSION</b><button onClick={exportStudioFile}>EXPORT FULL .420 SESSION</button><button onClick={() => showToast("Patch saved in this prototype session")}>SAVE PATCH TO LIBRARY</button></>}
+            {activeMenu === "load" && <><b>LOAD SESSION</b><button onClick={() => projectImportRef.current?.click()}>IMPORT .420 SESSION</button><button onClick={() => { setActiveTab("Library"); setActiveMenu(null); }}>OPEN PATCH LIBRARY</button></>}
+            <button className="sf-menu-close" aria-label="Close menu" onClick={() => setActiveMenu(null)}>CLOSE</button>
+          </div>}
         </header>
-
-        <div className="sf-mode-controls">
-          <span className="sf-mode-label">SCREEN</span>
-          <div className="sf-segment-control" role="group" aria-label="Screen orientation">
-            <button className={orientation === "portrait" ? "selected" : ""} aria-pressed={orientation === "portrait"} onClick={() => { setOrientationPinned(true); setOrientation("portrait"); }}><span>▯</span>PORTRAIT</button>
-            <button className={orientation === "landscape" ? "selected" : ""} aria-pressed={orientation === "landscape"} onClick={() => { setOrientationPinned(true); setOrientation("landscape"); }}><span>▱</span>LANDSCAPE</button>
-          </div>
-          <span className="sf-orientation-live">{orientation === "portrait" ? "9:19" : "19:9"}</span>
-        </div>
-
-        <section className={`sf-transport ${playing ? "is-playing" : ""}`}>
-          <div className="sf-transport-state"><span className="sf-live-dot" />{playing ? "RUN" : "IDLE"}</div>
-          <div className="sf-transport-controls">
-            <button className="sf-transport-btn play" onClick={() => setPlaying(!playing)}><span>{playing ? "Ⅱ" : "▶"}</span>{playing ? "PAUSE" : "PLAY"}</button>
-            <button className="sf-transport-btn" onClick={() => { setPlaying(false); setRecording(false); showToast("All studio transport stopped"); }}>■ <span>STOP</span></button>
-            <button className={`sf-transport-btn record ${recording ? "recording" : ""}`} onClick={toggleRecording}>● <span>{recording ? "ARMED" : "REC"}</span></button>
-          </div>
-        </section>
 
         <div className="sf-workspace">
           <div className="sf-page-heading">
@@ -795,8 +935,8 @@ export default function SynthStudioRefined() {
             <div className="sf-device-label">{copy.chip}</div>
           </div>
           <div className={`sf-page-content sf-page-${activeTab.toLowerCase()}`}>
-            {activeTab === "Synth" && synthWorkspace}
-            {activeTab === "Sequence" && sequenceWorkspace}
+             {activeTab === "Synth" && synthWorkspace}
+            {activeTab === "Sequence" && <>{sequenceWorkspace}{pianoRollOpen && <section className="sf-panel sf-detached-roll"><div className="sf-section-head sf-panel-title"><span className="sf-section-title">Detached piano roll · Glass Arp</span><button className="sf-quiet-button" onClick={() => setPianoRollOpen(false)}>CLOSE</button></div><div className="sf-roll-grid">{sequenceTracks[0].map((on, step) => <button key={step} aria-pressed={on} className={on ? "on" : ""} onClick={() => toggleStep(0, step)}><span>{String(step + 1).padStart(2, "0")}</span></button>)}</div></section>}</>}
             {activeTab === "Effects" && effectsWorkspace}
             {activeTab === "LOOPZ" && loopzWorkspace}
             {activeTab === "Library" && libraryWorkspace}
@@ -804,13 +944,26 @@ export default function SynthStudioRefined() {
           </div>
         </div>
 
-        <nav className="sf-bottom-nav" aria-label="Studio workspaces">
-          {tabs.map(({ label, icon }) => (
-            <button key={label} className={`sf-nav-item ${activeTab === label ? "active" : ""}`} aria-current={activeTab === label ? "page" : undefined} onClick={() => setActiveTab(label)}>
-              <span className="sf-nav-icon">{icon}</span><span className="sf-nav-label">{label}</span>
-            </button>
-          ))}
-        </nav>
+        {performanceDeckDetached && (
+          <div
+            className="sf-detached-performance-layer"
+            style={{ left: `${performanceDeckPosition.left}%`, top: `${performanceDeckPosition.top}%` }}
+            aria-label="Detached performance deck"
+          >
+            {performanceDeck}
+          </div>
+        )}
+
+        {optionsOpen && <div className="sf-options-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOptionsOpen(false); }}>
+          <section className="sf-options-panel" role="dialog" aria-modal="true" aria-labelledby="sf-options-title">
+            <div className="sf-options-heading"><div><span className="sf-kicker">STOMPFLOW STUDIOS</span><h2 id="sf-options-title">Options</h2></div><button aria-label="Close options" onClick={() => setOptionsOpen(false)}>×</button></div>
+            <h3>QUICK NAVIGATION</h3><nav className="sf-quick-nav" aria-label="Studio workspaces">{tabs.map(({ label, icon }) => <button key={label} className={activeTab === label ? "active" : ""} aria-current={activeTab === label ? "page" : undefined} onClick={() => { setActiveTab(label); setOptionsOpen(false); }}><span>{icon}</span>{label}</button>)}</nav>
+            <h3>THEME</h3><div className="sf-theme-options">{themeChoices.map((choice) => <button key={choice} className={theme === choice ? "active" : ""} aria-pressed={theme === choice} onClick={() => setTheme(choice)}>{choice.replaceAll("_", " ")}</button>)}</div>
+            <h3>ORIENTATION</h3><div className="sf-option-row"><button className={orientation === "portrait" ? "active" : ""} onClick={() => { setOrientationPinned(true); setOrientation("portrait"); }}>PORTRAIT</button><button className={orientation === "landscape" ? "active" : ""} onClick={() => { setOrientationPinned(true); setOrientation("landscape"); }}>LANDSCAPE</button><button onClick={() => setOrientationPinned(false)}>AUTO</button></div>
+            <h3>BLE / USB MIDI · HARDWARE PREVIEW</h3><div className="sf-midi-preview"><b>DISCONNECTED · PREVIEW ONLY</b><span>No MIDI hardware is connected in this mockup. Actions below are illustrative and will not scan, connect, or send data.</span><div><button onClick={() => showToast("BLE-MIDI scanning is not available in this visual prototype")}>SCAN BLE-MIDI</button><button onClick={() => showToast("USB MIDI connection is not available in this visual prototype")}>CONNECT USB MIDI</button></div></div>
+          </section>
+        </div>}
+        <input ref={projectImportRef} className="sf-hidden-file-input" type="file" accept=".420,.json,application/json" aria-label="Import StompFlow .420 project" onChange={importStudioFile("project")} />
         {toast && <div role="status" className="sf-toast">{toast}</div>}
       </div>
     </main>
