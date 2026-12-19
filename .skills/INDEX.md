@@ -28,12 +28,12 @@ For each future skill used, generated, or downloaded:
 
 ## Used skills
 
-- **reading-uploaded-files** — source: Replit-provided `.local/skills/reading-uploaded-files`; used 2026-12-19 to extract and compare the attached HTML prototype.
-- **design** — source: Replit-provided `.local/skills/design`; used 2026-12-19 to route app implementation work to the appropriate workspace mode.
-- **expo** — source: Replit-provided `.local/skills/expo`; used 2026-12-19 to add native orientation controls and verify Expo integration.
-- **mobile-ui** — source: Replit-provided `.local/skills/mobile-ui`; used 2026-12-19 to keep display controls touch-first and accessible.
-- **make-ui-responsive-across-devices** — source: workspace custom skill; used 2026-12-19 to preserve layout behavior across portrait and landscape sizes.
-- **meet-an-accessibility-baseline** — source: workspace custom skill; used 2026-12-19 for labeled theme and orientation controls.
+- **reading-uploaded-files** — source: Replit-provided `.local/skills/reading-uploaded-files`; used 2026-12-19 to extract and compare the attached architecture and UI prototype.
+- **design** — source: Replit-provided `.local/skills/design`; used 2026-12-19 to route implementation to the app while leaving the live canvas frame untouched.
+- **expo** — source: Replit-provided `.local/skills/expo`; used 2026-12-19 for Expo/RN screen, MIDI, and file-transfer implementation.
+- **mobile-ui** — source: Replit-provided `.local/skills/mobile-ui`; used 2026-12-19 to keep touch controls and performance wheels practical.
+- **make-ui-responsive-across-devices** — source: workspace custom skill; used 2026-12-19 to wrap the wheel controls and keep the studio usable in portrait and landscape.
+- **meet-an-accessibility-baseline** — source: workspace custom skill; used 2026-12-19 for labeled wheels, step modes, file actions, and focusable controls.
 - **package-management** — source: Replit-provided `.local/skills/package-management`; used 2026-12-19 to add the SDK-matched orientation module.
 - **check-dependency-licenses** — source: workspace custom skill; used 2026-12-19 to verify the added module's MIT license.
 - **canvas** — source: Replit-provided `.local/skills/canvas`; used 2026-12-19 to verify and present the live SynthStudio frame.

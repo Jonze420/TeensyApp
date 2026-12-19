@@ -7,6 +7,7 @@ import {
   createSynthVoice,
   PEDALBOARD_SIGNAL_ORDER,
   releaseSynthVoice,
+  setSynthVoicePerformanceControls,
 } from './pedalboard-graph.ts';
 import { FACTORY_PATCHES } from '../constants/studio.ts';
 
@@ -282,6 +283,44 @@ test('factory voice menu contains distinct playable patches with audition contro
   assert.equal(wind.delayFeedback.gain.value, windPatch.params.delayFeedback);
   assert.ok(wind.filter.frequency.events.some(([type]) => type === 'ramp'));
   assert.ok(wind.delayNodes.some((node) => node.connections.includes(destination)));
+});
+
+test('output analyser reports measured waveform and peak levels', () => {
+  const context = new FakeContext();
+  let analyser;
+  context.createAnalyser = (options) => {
+    analyser = new FakeNode('analyser');
+    analyser.fftSize = options.fftSize;
+    analyser.getFloatTimeDomainData = (samples) => samples.fill(0.25);
+    return analyser;
+  };
+  const graph = createPedalboardGraph(context, {
+    fx: fxDefaults,
+    busMode: 'SYNTH_ONLY',
+    trimGain: 85,
+    masterVolume: 80,
+  });
+  assert.ok(graph.controls.limiter.connections.includes(analyser));
+  assert.ok(analyser.connections.includes(context.destination));
+  const frame = graph.readOutputMeter();
+  assert.equal(frame.peak, 0.25);
+  assert.equal(frame.rms, 0.25);
+  assert.equal(frame.samples.length, 96);
+});
+
+test('performance wheels bend assigned voices and modulate the selected synth target', () => {
+  const context = new FakeContext();
+  const voice = createSynthVoice(context, new FakeNode('output'), 60, FACTORY_PATCHES[0].params);
+  setSynthVoicePerformanceControls(context, voice, {
+    pitchValue: 1,
+    modulationValue: 1,
+    bendRange: 12,
+    assignments: { pitch: 'osc2_tune', modulation: 'delay_mix' },
+  });
+  assert.equal(voice.oscillators[0].frequency.value, voice.oscillatorBaseFrequencies[0]);
+  assert.ok(voice.oscillators[1].frequency.value > voice.oscillatorBaseFrequencies[1] * 1.9);
+  assert.equal(voice.delayWetGain.gain.value, 1);
+  assert.equal(voice.delayDryGain.gain.value, 0);
 });
 
 test('releasing a voice ramps from its scheduled envelope level instead of a stale AudioParam value', () => {

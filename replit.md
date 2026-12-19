@@ -30,7 +30,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - `artifacts/stompflow-synth/app/(tabs)/` — Synth, Sequence, Effects, Library, LOOPZ, and Projects screens
 - `artifacts/stompflow-synth/constants/studio.ts` — synth parameters and `.420` import/export model
 - `artifacts/stompflow-synth/contexts/StudioContext.tsx` — persisted studio state, patches, and project snapshots
-- `artifacts/stompflow-synth/contexts/StudioAppearanceContext.tsx` — persistent Noir/Day theme and native orientation preferences
+- `artifacts/stompflow-synth/contexts/StudioAppearanceContext.tsx` — persistent studio themes and native orientation preferences
 - `artifacts/stompflow-synth/contexts/LoopzContext.tsx` — offline audio-layer capture, playback, local persistence, and `.420` audio import/export
 - `artifacts/stompflow-synth/lib/synth-audio.ts` — shared real-time synth, pedalboard, and live-input control
 - `artifacts/stompflow-synth/lib/pedalboard-graph.ts` — shared DSP graph used by the web and native audio runtimes
@@ -47,7 +47,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 
 - Keep patches, patterns, settings, and project snapshots on-device with AsyncStorage; the mobile app does not require the API server.
 - Treat the `.420` JSON bundle as the StompFlow Studios interchange format; update its versioned normalizer and exporter together if the format changes.
-- Define feature modules as `RackPaneDefinition` entries; the shared rack owns ordering, collapse, sizing, and local layout persistence so new modules can be added without rebuilding the panel system.
+- Define feature modules as `RackPaneDefinition` entries; the shared rack owns ordering, collapse, sizing, and local layout persistence. Named layouts preserve those settings with the selected theme.
 - Use live Web Audio in the web preview and `react-native-audio-api` in custom iOS/Android builds. Synth and live input share the local trim → overdrive → stereo chorus → reverb → master → limiter graph.
 - Keep LOOPZ audio local by default: use browser IndexedDB on web and app documents on native, and embed portable PCM WAV layers in `.420` exports. Convert legacy StompFlow preset ZIPs into the current layer model on import.
 - Ask for microphone permission only after the user enables live input. Keep input monitoring off by default, stop capture when the app backgrounds, and do not enable background microphone access.
@@ -58,16 +58,16 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - Keep one shared Expo Router source for iOS, Android, and web; place platform-specific development notes under `artifacts/stompflow-synth/platforms/`.
 - Preserve the root workspace lockfile and shared packages. `.easignore` and `.replitignore` exclude caches, uploads, logs, skills, guides, and generated build output without deleting workspace files.
 - Use one global revision for coordinated platform releases: `x.y.z(rev#)`. `version:next` updates iOS `buildNumber`, Android `versionCode`, Expo metadata, and the web export together; build all targets from the same source commit.
-- Keep all six studio screens reachable through the permanent header's Options menu; do not add a redundant bottom navigation bar. The appearance menu persists `neon_noir` / `daylight` and `.420` project UI metadata; native portrait/landscape locks use `expo-screen-orientation`, while web follows the device/browser viewport.
+- Keep all six studio screens reachable through the permanent header's Options menu; do not add a redundant bottom navigation bar. The appearance menu persists five studio themes, named layouts, and `.420` project UI metadata; native portrait/landscape locks use `expo-screen-orientation`, while web follows the device/browser viewport.
 - Treat the web export as a static browser target, not an installable/offline PWA until a manifest and service-worker behavior are implemented and verified.
 
 ## Product
 
-- Play an eight-voice DW-8000-inspired patch set from a touch keyboard, choose factory or saved voices from the Synth preset picker, and adjust the synth and arpeggiator.
+- Play an eight-voice DW-8000-inspired patch set from a touch keyboard, choose factory or saved voices from the Synth preset picker, use assignable pitch/modulation wheels, and adjust the full synth parameter matrix and arpeggiator.
 - Connect the touch keyboard and 24-PPQN sequencer to Teensy-compatible MIDI over BLE or USB.
-- Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard with live synth and input processing.
+- Edit four sequence tracks with gate, accent, and slide modes; set tempo and swing; and shape a saved StompFlow-style pedalboard with live synth, input, and output-meter monitoring.
 - Reorder, collapse, and resize rack modules, then detach the piano roll into a movable editor.
-- Record and overdub offline LOOPZ layers, mix up to eight tracks, move their start offsets, and save their PCM audio inside `.420` projects.
+- Record and overdub offline LOOPZ layers, mix and reorder up to eight tracks, rename them, move their start offsets, and export/import `.loopz` packs or WAV mixes; `.420` projects can still bundle their PCM audio.
 - Store local patches and projects, then import or export `.420` project files, patch-backup JSON, and legacy LOOPZ preset ZIPs.
 
 ## User preferences

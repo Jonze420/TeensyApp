@@ -3,6 +3,7 @@ import type { LoopzLayerMetadata, LoopzPortableLayer } from '@/constants/studio'
 export const LOOPZ_SAMPLE_RATE = 22_050;
 export const LOOPZ_MAX_LAYERS = 8;
 export const LOOPZ_MAX_PROJECT_BYTES = 40 * 1024 * 1024;
+export const LOOPZ_FILE_FORMAT = 'stompflow-loopz';
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -166,6 +167,101 @@ export function processLoopLayerSamples(
     output[index] = sample;
   }
   return output;
+}
+
+export type LoopzBundle = {
+  format: typeof LOOPZ_FILE_FORMAT;
+  version: 1;
+  name: string;
+  bpm: number;
+  bars: number;
+  clickEnabled: boolean;
+  exportedAt: string;
+  layers: LoopzPortableLayer[];
+};
+
+export function createLoopzBundle(input: {
+  name: string;
+  bpm: number;
+  bars: number;
+  clickEnabled: boolean;
+  layers: unknown;
+}): LoopzBundle {
+  loopDurationSeconds(input.bpm, input.bars);
+  if (typeof input.name !== 'string' || !input.name.trim()) throw new Error('Name this LOOPZ audio pack before exporting.');
+  const layers = validatePortableLayers(input.layers);
+  return {
+    format: LOOPZ_FILE_FORMAT,
+    version: 1,
+    name: input.name.trim().slice(0, 36),
+    bpm: input.bpm,
+    bars: input.bars,
+    clickEnabled: Boolean(input.clickEnabled),
+    exportedAt: new Date().toISOString(),
+    layers,
+  };
+}
+
+export function parseLoopzBundle(input: unknown): LoopzBundle {
+  if (!isRecord(input) || input.format !== LOOPZ_FILE_FORMAT || input.version !== 1) {
+    throw new Error('This is not a supported StompFlow LOOPZ audio pack.');
+  }
+  const name = requireText(input.name, 'pack name', 36);
+  const bpm = bounded(input.bpm, 40, 240, 'tempo');
+  const bars = bounded(input.bars, 1, 16, 'bar count');
+  loopDurationSeconds(bpm, bars);
+  if (typeof input.clickEnabled !== 'boolean') throw new Error('The LOOPZ click setting is invalid.');
+  const exportedAt = typeof input.exportedAt === 'string' ? input.exportedAt : new Date(0).toISOString();
+  const layers = validatePortableLayers(input.layers);
+  const totalAudioBytes = layers.reduce((sum, layer) => sum + decodeBase64Bytes(layer.audioBase64).byteLength, 0);
+  if (totalAudioBytes > LOOPZ_MAX_PROJECT_BYTES - 4096) {
+    throw new Error('This LOOPZ pack exceeds the supported audio size.');
+  }
+  return { format: LOOPZ_FILE_FORMAT, version: 1, name, bpm, bars, clickEnabled: input.clickEnabled, exportedAt, layers };
+}
+
+export function serializeLoopzBundle(bundle: LoopzBundle): string {
+  const serialized = JSON.stringify(bundle, null, 2);
+  if (serialized.length > LOOPZ_MAX_PROJECT_BYTES) {
+    throw new Error('This LOOPZ pack exceeds the 40 MB file limit. Remove layers or shorten the loop before exporting.');
+  }
+  return serialized;
+}
+
+export type LoopzMixLayer = LoopzLayerMetadata & { samples: Float32Array };
+
+export function renderLoopzMix(
+  layers: LoopzMixLayer[],
+  durationSeconds: number,
+  masterLevelPct = 100,
+  sampleRate = LOOPZ_SAMPLE_RATE,
+): Float32Array {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 96) {
+    throw new Error('The LOOPZ mix duration must be between 0 and 96 seconds.');
+  }
+  if (!Number.isInteger(sampleRate) || sampleRate < 8_000 || sampleRate > 48_000) {
+    throw new Error('The LOOPZ mix sample rate must be between 8 kHz and 48 kHz.');
+  }
+  if (layers.length > LOOPZ_MAX_LAYERS) throw new Error(`A LOOPZ mix can contain up to ${LOOPZ_MAX_LAYERS} layers.`);
+  const frames = Math.max(1, Math.round(durationSeconds * sampleRate));
+  const mixed = new Float32Array(frames);
+  const masterGain = Math.max(0, Math.min(100, masterLevelPct)) / 100;
+  for (const layer of layers) {
+    if (layer.muted || !layer.samples.length || layer.volumePct <= 0) continue;
+    const source = resampleMono(layer.samples, layer.sampleRate, sampleRate, frames);
+    const processed = processLoopLayerSamples(source, sampleRate, layer);
+    const gain = Math.max(0, Math.min(100, layer.volumePct)) / 100 * masterGain;
+    const offset = Math.round(frames * Math.max(0, Math.min(100, layer.offsetPct)) / 100) % frames;
+    for (let index = 0; index < frames; index += 1) {
+      const destination = (index + offset) % frames;
+      mixed[destination] += processed[index] * gain;
+    }
+  }
+  for (let index = 0; index < mixed.length; index += 1) {
+    const sample = mixed[index];
+    mixed[index] = Math.abs(sample) > 0.96 ? Math.tanh(sample) / Math.tanh(0.96) * 0.96 : sample;
+  }
+  return mixed;
 }
 
 export function validatePortableLayers(value: unknown): LoopzPortableLayer[] {

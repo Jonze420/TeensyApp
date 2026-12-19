@@ -44,6 +44,14 @@ export type PatternStep = {
   probability: number;
 };
 
+export type SequencerEditMode = 'gate' | 'accent' | 'slide';
+
+export function editPatternStep(step: PatternStep, mode: SequencerEditMode): PatternStep {
+  if (mode === 'accent') return { ...step, on: true, accent: !step.accent };
+  if (mode === 'slide') return { ...step, on: true, slide: !step.slide };
+  return { ...step, on: !step.on };
+}
+
 export type SequencerTrack = {
   id: string;
   name: string;
@@ -92,6 +100,13 @@ export type FxState = {
   reverbEnabled: boolean;
   reverbDecay: number;
   reverbMix: number;
+};
+
+export type PitchWheelTarget = 'pitch_bend' | 'osc2_tune' | 'filter_cutoff';
+export type ModWheelTarget = 'lfo_pitch' | 'lfo_filter' | 'filter_cutoff' | 'resonance' | 'delay_mix';
+export type WheelAssignments = {
+  pitch: PitchWheelTarget;
+  modulation: ModWheelTarget;
 };
 
 export type ProjectBundle = {
@@ -151,6 +166,7 @@ export type ProjectBundle = {
     collapsedPanes: string[];
     workspaceLayouts: Record<string, RackLayout>;
     savedLayouts: SavedStudioLayout[];
+    wheelAssignments: WheelAssignments;
   };
 };
 
@@ -192,6 +208,7 @@ export type StudioState = {
   arpQuantize: string;
   arpLatch: boolean;
   bendRange: number;
+  wheelAssignments: WheelAssignments;
   loopzSync: boolean;
   busMode: ProjectBundle['pedalboard']['busMode'];
   trimGain: number;
@@ -254,6 +271,21 @@ export function normalizeSavedStudioLayouts(input: unknown): SavedStudioLayout[]
       workspaceLayouts: normalizeWorkspaceLayouts(candidate.workspaceLayouts),
     }];
   }).slice(0, 30);
+}
+
+export function normalizeWheelAssignments(input: unknown, fallback: WheelAssignments): WheelAssignments {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return fallback;
+  const candidate = input as Partial<WheelAssignments>;
+  const pitch: PitchWheelTarget = candidate.pitch === 'osc2_tune' || candidate.pitch === 'filter_cutoff'
+    ? candidate.pitch
+    : 'pitch_bend';
+  const modulation: ModWheelTarget = candidate.modulation === 'lfo_filter'
+    || candidate.modulation === 'filter_cutoff'
+    || candidate.modulation === 'resonance'
+    || candidate.modulation === 'delay_mix'
+    ? candidate.modulation
+    : 'lfo_pitch';
+  return { pitch, modulation };
 }
 
 export const DEFAULT_PARAMS: SynthParams = {
@@ -369,6 +401,7 @@ export function makeInitialState(): StudioState {
     arpQuantize: '1m',
     arpLatch: false,
     bendRange: 2,
+    wheelAssignments: { pitch: 'pitch_bend', modulation: 'lfo_pitch' },
     loopzSync: true,
     busMode: 'SYNTH_ONLY',
     trimGain: 85,
@@ -460,6 +493,7 @@ export function makeProjectBundle(
       collapsedPanes: [],
       workspaceLayouts: state.workspaceLayouts,
       savedLayouts: state.savedLayouts,
+      wheelAssignments: state.wheelAssignments,
     },
   };
 }
@@ -538,6 +572,9 @@ export function applyProjectBundle(current: StudioState, input: unknown): Studio
     arpQuantize: typeof arpeggiator.quantize === 'string' ? arpeggiator.quantize : current.arpQuantize,
     arpLatch: Boolean(arpeggiator.latch),
     bendRange: boundedNumber(synth.bendRange, current.bendRange, 1, 24),
+    wheelAssignments: 'wheelAssignments' in uiConfig
+      ? normalizeWheelAssignments(uiConfig.wheelAssignments, current.wheelAssignments)
+      : current.wheelAssignments,
     loopzSync: arpeggiator.loopzSync !== false,
     busMode: pedalboard.busMode === 'GUITAR_LINE' || pedalboard.busMode === 'HYBRID_MIX' ? pedalboard.busMode : 'SYNTH_ONLY',
     trimGain: boundedNumber(pedalboard.trimGainScalingPct, current.trimGain, 0, 120),

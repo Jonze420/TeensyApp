@@ -1,4 +1,4 @@
-import type { AudioContextLike, GainNodeLike, PedalboardSettings } from '@/lib/pedalboard-graph';
+import type { AudioContextLike, AudioMeterFrame, GainNodeLike, PedalboardSettings } from '@/lib/pedalboard-graph';
 
 export type AudioInputDevice = {
   id: string;
@@ -11,6 +11,7 @@ export type AudioRuntime = {
   context: AudioContextLike;
   synthInput: GainNodeLike;
   loopInput: GainNodeLike;
+  readOutputMeter(): AudioMeterFrame | null;
   configure(settings: PedalboardSettings): void;
   setMicrophoneMonitoring(enabled: boolean): void;
   setCaptureHandler(handler: AudioCaptureHandler | null): void;

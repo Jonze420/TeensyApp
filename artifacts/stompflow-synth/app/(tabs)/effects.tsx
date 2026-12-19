@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ActionButton, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
+import { OutputMonitor } from '@/components/OutputMonitor';
 import { useAudioEngine } from '@/contexts/AudioEngineContext';
 import { useStudio } from '@/contexts/StudioContext';
 import { useColors } from '@/hooks/useColors';
@@ -31,6 +32,7 @@ export default function EffectsScreen() {
       trailing: <Tag tone="secondary">{state.busMode.replace('_', ' ')}</Tag>,
       children: (
         <>
+          <OutputMonitor />
           <View style={styles.busRow}>
             {(['SYNTH_ONLY', 'GUITAR_LINE', 'HYBRID_MIX'] as const).map((mode) => (
               <ActionButton
