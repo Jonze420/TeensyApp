@@ -1,0 +1,45 @@
+# Synth Performance Controls and LOOPZ Files
+
+**Date:** 2026-12-19  
+**App:** StompFlow Synth  
+**Scope:** Implement the missing prototype features in the Expo app while preserving the live canvas reference and existing `.420` projects.
+
+## Decisions and actions
+
+- Kept the existing rack and permanent header. Added the controls to the current Synth, Sequence, Effects, Options, and LOOPZ workspaces rather than introducing another screen or dependency.
+- Added two touch wheels. Pitch bend recenters on release; both wheels can target local DSP parameters and send matching MIDI. Bend range is selectable at ±2, ±5, ±12, or ±24 semitones and is sent to connected devices with MIDI RPN 0/0.
+- Expanded the Synth rack from six displayed controls to the complete 23-parameter matrix. Kept waveform selection in the editable patch parameters.
+- Added five appearance themes and persistent named rack layouts. Theme, rack layout, wheel assignments, and bend range remain backwards-compatible additions to `.420` project UI/synth data.
+- Added a real output analyser after the limiter. The Effects page displays measured waveform, peak, and RMS data; no simulated levels are used.
+- Added Gate, Accent, and Slide step-edit modes. Accent and Slide edits also enable that step, while Gate mode toggles only the gate.
+- Added LOOPZ layer rename/reorder actions, portable `.loopz` import/export with replacement confirmation, and a WAV mix export. LOOPZ import changes only its clock and layers; synth, sequence, and pedalboard state remain unchanged.
+- Kept full-session `.420` import/export in the existing Projects manager. New wheel settings are optional in older files and default to pitch bend/LFO pitch.
+- Left `SynthStudioRefined` on the canvas unchanged. Captured the app from its root route after waiting for the web bundle to finish.
+
+## Code sketch
+
+The live voice update applies wheel assignments to active oscillators, filter modulation, resonance, and delay:
+
+```ts
+setSynthVoicePerformanceControls(context, voice, {
+  pitchValue,
+  modulationValue,
+  bendRange,
+  assignments: wheelAssignments,
+});
+```
+
+The LOOPZ pack is distinct from a whole-studio `.420` project and carries its own clock and audio layers:
+
+```ts
+const bundle = createLoopzBundle({ name, bpm, bars, clickEnabled, layers });
+const contents = serializeLoopzBundle(bundle);
+```
+
+## Verification
+
+- `pnpm run typecheck` passed.
+- `test:audio`: 10 passed; `test:loopz`: 11 passed; `test:studio`: 3 passed; `test:midi`: 5 passed.
+- `pnpm --filter @workspace/stompflow-synth run export:web` passed; generated the static PWA bundle in the excluded `builds/` folder (10.57 MB).
+- Restarted the Expo preview and verified portrait and landscape layouts after the requested 15-second bundle wait. The app loaded on both sizes with no application errors in the browser console.
+- Native MIDI transport and audio behavior still require the user's custom Expo development builds and connected hardware for device verification. No EAS build or store submission was started.
