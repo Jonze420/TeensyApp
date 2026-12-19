@@ -9,6 +9,7 @@ import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspa
 import { applyProjectBundle, makeProjectBundle, type LoopzPortableLayer } from '@/constants/studio';
 import { useLoopz } from '@/contexts/LoopzContext';
 import { useStudio } from '@/contexts/StudioContext';
+import { useStudioAppearance } from '@/contexts/StudioAppearanceContext';
 import { useColors } from '@/hooks/useColors';
 import { encodeBytesBase64, encodeMonoPcmWav, LOOPZ_MAX_PROJECT_BYTES, validatePortableLayers } from '@/lib/loopz-project';
 import { convertLoopzPresetArchive } from '@/lib/loopz-preset';
@@ -19,6 +20,7 @@ function safeFileName(name: string) {
 
 export default function ProjectsScreen() {
   const { state, update, saveProject, loadProject, deleteProject, importText, storageError } = useStudio();
+  const { theme } = useStudioAppearance();
   const loopz = useLoopz();
   const colors = useColors();
   const [message, setMessage] = useState('');
@@ -30,7 +32,7 @@ export default function ProjectsScreen() {
     setMessage('');
     try {
       const portableLayers = await loopz.exportPortableLayers();
-      const bundle = makeProjectBundle(state, projectName, portableLayers);
+      const bundle = makeProjectBundle(state, projectName, portableLayers, theme);
       const contents = JSON.stringify(bundle, null, 2);
       if (contents.length > LOOPZ_MAX_PROJECT_BYTES) {
         throw new Error('This project exceeds the 40 MB .420 file limit. Remove layers or shorten the loop before exporting.');

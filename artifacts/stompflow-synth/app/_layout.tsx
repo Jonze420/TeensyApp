@@ -18,6 +18,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StudioProvider } from '@/contexts/StudioContext';
+import { StudioAppearanceProvider } from '@/contexts/StudioAppearanceContext';
 import { AudioEngineProvider } from '@/contexts/AudioEngineContext';
 import { LoopzProvider } from '@/contexts/LoopzContext';
 import { MidiProvider } from '@/contexts/MidiContext';
@@ -126,25 +127,27 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <StudioProvider>
-            <AudioEngineProvider>
-              <LoopzProvider>
-                <MidiProvider>
-                  <TransportProvider>
-                    <GestureHandlerRootView>
-                      <KeyboardProvider>
-                        <RootLayoutNav />
-                      </KeyboardProvider>
-                    </GestureHandlerRootView>
-                  </TransportProvider>
-                </MidiProvider>
-              </LoopzProvider>
-            </AudioEngineProvider>
-          </StudioProvider>
-        </QueryClientProvider>
-      </ErrorBoundary>
+      <StudioAppearanceProvider>
+        <ErrorBoundary>
+          <QueryClientProvider client={queryClient}>
+            <StudioProvider>
+              <AudioEngineProvider>
+                <LoopzProvider>
+                  <MidiProvider>
+                    <TransportProvider>
+                      <GestureHandlerRootView>
+                        <KeyboardProvider>
+                          <RootLayoutNav />
+                        </KeyboardProvider>
+                      </GestureHandlerRootView>
+                    </TransportProvider>
+                  </MidiProvider>
+                </LoopzProvider>
+              </AudioEngineProvider>
+            </StudioProvider>
+          </QueryClientProvider>
+        </ErrorBoundary>
+      </StudioAppearanceProvider>
     </SafeAreaProvider>
   );
 }
