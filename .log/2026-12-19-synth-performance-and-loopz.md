@@ -142,3 +142,21 @@ The voice-picker state is a presentation default only. The full menu continues t
 - Portrait screenshots show all header controls without clipped labels; the Voice Bank remains one tap away and the first viewport now includes the Performance Deck wheels and assignments. The Sequencer also retains its transport and arrangement controls at 375 pt.
 - Browser logs showed only the standard React DevTools information message. No runtime errors appeared.
 - This verifies the browser-rendered app at iPhone-sized viewports, not a native iOS device. No EAS build or hardware test was run.
+
+## iOS and Android target bundle exports
+
+**Date:** 2026-12-19
+**Scope:** Re-export the updated shared Expo source for iOS and Android.
+
+### Actions and results
+
+- Ran the Expo platform export script once for `ios` and once for `android`; left the PWA output untouched.
+- Replaced the two generated target directories under the excluded `builds/stompflow-synth/` folder.
+- Both exports passed the script's shared version-metadata check and used version `1.0.0(rev2)`.
+- iOS export size: 11.53 MB. Android export size: 12.54 MB.
+
+### Native build boundary
+
+- The exported iOS/Android folders contain JavaScript bundles, metadata, and assets. They are not signed `.ipa`/`.apk` installers.
+- Expo's existing build history has an older internal Android APK at build version 1 and an errored iOS internal build from the same December 13 build series.
+- No new native cloud build or store submission was started. A native development build requires the updated source to be present on a GitHub ref; this workspace's current app changes are committed locally but the active `replit-agent` branch is not pushed to `origin`.

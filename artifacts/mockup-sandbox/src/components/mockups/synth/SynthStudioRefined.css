@@ -813,6 +813,13 @@
 .sf-ring-handle:active { cursor: grabbing; }
 
 @media (max-width: 380px) {
+  .sf-permanent-header { padding-left: 8px; padding-right: 8px; }
+  .sf-permanent-header .sf-transport { gap: 4px; }
+  .sf-permanent-header .sf-transport-state { min-width: 30px; }
+  .sf-permanent-header .sf-transport-controls { gap: 3px; }
+  .sf-permanent-header .sf-transport-btn { padding-inline: 3px; font-size: 7px; letter-spacing: 0; gap: 3px; }
+  .sf-utility-menus { gap: 4px; }
+  .sf-utility-menus button { gap: 2px; padding-inline: 3px; font-size: 7px; letter-spacing: .04em; }
   .sf-transfer-row { grid-template-columns: minmax(0, 1fr) 54px 54px; gap: 5px; }
   .sf-layer-control-grid { gap: 7px 8px; }
   .sf-layer-editor { padding: 8px; }
@@ -866,7 +873,7 @@
 .sf-permanent-header .sf-transport-state { min-width: 34px; font-size: 8px; }
 .sf-permanent-header .sf-transport-controls { gap: 5px; }
 .sf-permanent-header .sf-transport-btn {
-  min-height: 30px; padding: 0 7px; border-radius: 5px; font-size: 8px; letter-spacing: .06em;
+  min-width: 0; min-height: 30px; padding: 0 6px; border-radius: 5px; font-size: 8px; letter-spacing: .04em; white-space: nowrap;
   touch-action: manipulation;
 }
 .sf-permanent-header .sf-transport-btn.play { color: var(--sf-mint); border-color: color-mix(in srgb, var(--sf-mint) 45%, var(--sf-line)); background: color-mix(in srgb, var(--sf-mint) 10%, var(--sf-panel)); }
@@ -877,7 +884,13 @@
   min-height: 29px; border: 1px solid var(--sf-line); border-radius: 5px; background: var(--sf-panel-2);
   color: var(--sf-dim); font: 500 8px "DM Mono", monospace; letter-spacing: .09em; cursor: pointer;
 }
+.sf-utility-menus button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 7px;
+  white-space: nowrap; touch-action: manipulation;
+}
+.sf-menu-chevron { color: var(--sf-mint); font-size: 11px; line-height: 1; }
 .sf-utility-menus button.selected, .sf-utility-menus button:hover { color: var(--sf-mint); border-color: var(--sf-mint); }
+.sf-utility-menus button.selected .sf-menu-chevron { color: var(--sf-pink); }
 .sf-menu-popover {
   position: absolute; top: calc(100% - 2px); right: 12px; z-index: 20; width: min(330px, calc(100vw - 24px));
   display: grid; gap: 8px; padding: 12px; border: 1px solid var(--sf-line); border-radius: 9px;
@@ -984,8 +997,6 @@
   .sf-permanent-header .sf-transport { gap: 4px; }
   .sf-permanent-header .sf-transport-state { min-width: 27px; font-size: 7px; }
   .sf-permanent-header .sf-transport-btn { padding-inline: 4px; font-size: 7px; letter-spacing: .02em; }
-  .sf-transport-btn.stop-all span { font-size: 0; }
-  .sf-transport-btn.stop-all span::after { content: "STOP"; font-size: 7px; }
   .sf-page-heading { padding-inline: 11px; }
   .sf-page-content { padding-inline: 9px; }
   .sf-rack-order > div { grid-template-columns: minmax(0, 1fr) 33px 32px 32px 65px; gap: 3px; }

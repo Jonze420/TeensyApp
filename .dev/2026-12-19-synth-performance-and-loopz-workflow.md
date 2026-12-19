@@ -85,3 +85,10 @@ const [voicePickerOpen, setVoicePickerOpen] = useState(false);
 The closed state changes only how the voice menu is first presented; it does not filter or remove voices.
 - Verification: app typecheck passed; the Expo preview returned HTTP 200; portrait 375 × 812 and 402 × 874, landscape 874 × 402, and Sequencer at 375 × 812 rendered after the required 15-second wait. Browser output showed only the standard React DevTools information message.
 - Native iOS hardware and audio behavior were not tested in this browser preview.
+
+## iOS and Android target exports · 2026-12-19
+
+- Exported iOS and Android JavaScript bundles from the shared Expo source into the excluded `builds/stompflow-synth/ios/` and `builds/stompflow-synth/android/` directories.
+- Both exports passed the shared build-version check and used `1.0.0(rev2)`. The iOS folder is 11.53 MB and Android is 12.54 MB.
+- These exports contain platform JavaScript, assets, and metadata; they are not installable `.ipa` or `.apk` files. No store submission was made.
+- The Expo build history shows the prior internal Android APK finished at build version 1, while the prior iOS internal build failed. A new native build needs the updated source on a GitHub ref.

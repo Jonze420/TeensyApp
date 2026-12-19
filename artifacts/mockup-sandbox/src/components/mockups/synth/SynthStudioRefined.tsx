@@ -448,7 +448,7 @@ export default function SynthStudioRefined() {
     { label: "Projects", icon: "◫" },
   ];
   const pageCopy: Record<string, { title: string; subtitle: string; eyebrow: string; chip: string }> = {
-    Synth: { title: "Synth", subtitle: "Play, shape, save your sound.", eyebrow: "STOMPFLOW STUDIOS / DW-8000", chip: `${presets.length} FACTORY VOICES` },
+    Synth: { title: "Synth", subtitle: "DW-8000 voice engine · touch play", eyebrow: "STOMPFLOW STUDIOS / DW-8000", chip: `${presets.length} FACTORY VOICES` },
     Sequence: { title: "Sequence", subtitle: "Four tracks. One pocket. Your pattern.", eyebrow: "JAMFLOW AD-202 / 24 PPQN", chip: `${bpm} BPM` },
     Effects: { title: "Pedalboard", subtitle: "Shape the shared signal, then save it with the session.", eyebrow: "STOMPFLOW / SIGNAL PATH", chip: "3 PEDALS" },
     LOOPZ: { title: "LOOPZ", subtitle: "Arrange session layers. Audio capture is unavailable in this visual prototype.", eyebrow: "STOMPFLOW STUDIOS / LOOPZ PREVIEW", chip: `${loopzLayers.length} LAYERS` },
@@ -911,14 +911,25 @@ export default function SynthStudioRefined() {
           <div className={`sf-transport ${playing ? "is-playing" : ""}`}>
             <div className="sf-transport-state"><span className="sf-live-dot" />{playing ? "RUN" : "IDLE"}</div>
             <div className="sf-transport-controls">
-              <button className="sf-transport-btn play" aria-label={playing ? "Pause studio preview" : "Play studio preview"} onClick={() => setPlaying(!playing)}><span>{playing ? "Ⅱ" : "▶"}</span>PLAY</button>
+              <button className="sf-transport-btn play" aria-label={playing ? "Pause studio preview" : "Play all studio preview tracks"} onClick={() => setPlaying(!playing)}><span>{playing ? "Ⅱ" : "▶"}</span>PLAY ALL</button>
               <button className="sf-transport-btn stop-all" aria-label="Stop all studio preview activity" onClick={() => { setPlaying(false); setRecording(false); setHeldKey(null); showToast("Studio preview stopped"); }}>■ <span>STOP ALL</span></button>
               <button className={`sf-transport-btn record ${recording ? "recording" : ""}`} aria-label={recording ? "Stop simulated LOOPZ demo layer; audio capture is unavailable" : "Start simulated LOOPZ demo layer; audio capture is unavailable"} onClick={toggleRecording}>● <span>{recording ? "REC…" : "REC"}</span></button>
               <button className="sf-transport-btn option" aria-expanded={optionsOpen} onClick={() => { setOptionsOpen(!optionsOpen); setActiveMenu(null); }}>OPTIONS</button>
             </div>
           </div>
           <div className="sf-utility-menus" role="group" aria-label="Studio controls">
-            {(["input", "output", "save", "load"] as const).map((menu) => <button key={menu} className={activeMenu === menu ? "selected" : ""} aria-expanded={activeMenu === menu} onClick={() => setActiveMenu(activeMenu === menu ? null : menu)}>{menu.toUpperCase()}</button>)}
+            {(["input", "output", "save", "load"] as const).map((menu) => (
+              <button
+                key={menu}
+                className={activeMenu === menu ? "selected" : ""}
+                aria-label={`${menu} menu`}
+                aria-expanded={activeMenu === menu}
+                onClick={() => setActiveMenu(activeMenu === menu ? null : menu)}
+              >
+                <span>{menu.toUpperCase()}</span>
+                <span className="sf-menu-chevron" aria-hidden="true">{activeMenu === menu ? "⌃" : "⌄"}</span>
+              </button>
+            ))}
           </div>
           {activeMenu && <div className="sf-menu-popover" role="region" aria-label={`${activeMenu} menu`}>
             {activeMenu === "input" && <><b>INPUT PREVIEW</b><span>On-device audio input is not available in this visual prototype.</span><button onClick={() => showToast("Input routing is a prototype preview")}>SYNTH ONLY · PREVIEW</button></>}
