@@ -11,7 +11,7 @@ import { Platform, type EventSubscription } from 'react-native';
 import type { MIDIAccess } from 'react-native-midi-api';
 import { useStudio } from '@/contexts/StudioContext';
 import { loadNativeBleManager } from '@/lib/midi-ble';
-import { startSynthNote, stopSynthNote } from '@/lib/synth-audio';
+import { setSynthAudioParameter, setSynthPitchBend, startSynthNote, stopSynthNote } from '@/lib/synth-audio';
 import {
   BLE_MIDI_CHARACTERISTIC_UUID,
   BLE_MIDI_SERVICE_UUID,
@@ -160,7 +160,10 @@ export function MidiProvider({ children }: { children: React.ReactNode }) {
         const mapped = controllerToParameterValue(note, velocity);
         if (mapped) {
           setActivePatchParam(mapped.key, mapped.value);
+          setSynthAudioParameter(mapped.key, mapped.value);
         }
+      } else if (status === 0xe0 && note !== undefined && velocity !== undefined) {
+        setSynthPitchBend((velocity << 7) | note);
       }
     }
   }, [setActivePatchParam]);

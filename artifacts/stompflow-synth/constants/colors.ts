@@ -15,60 +15,60 @@
 const colors = {
   light: {
     // Legacy aliases (kept for backward compatibility)
-    text: '#e8e0f0',
-    tint: '#ff2d78',
+    text: '#eef4f0',
+    tint: '#9df3d1',
 
     // Core surfaces
-    background: '#0a0a12',
-    foreground: '#e8e0f0',
+    background: '#0d1013',
+    foreground: '#eef4f0',
 
     // Cards / elevated surfaces
-    card: '#141422',
-    cardForeground: '#e8e0f0',
+    card: '#151a1f',
+    cardForeground: '#eef4f0',
 
     // Primary action color (buttons, links, active states)
-    primary: '#ff2d78',
-    primaryForeground: '#1a0010',
+    primary: '#9df3d1',
+    primaryForeground: '#102017',
 
     // Secondary / less-emphasis interactive surfaces
-    secondary: '#00ffcc',
-    secondaryForeground: '#07130f',
+    secondary: '#78cba9',
+    secondaryForeground: '#0c2118',
 
     // Muted / subdued elements (dividers, timestamps, placeholders)
-    muted: '#1e1e30',
-    mutedForeground: '#b7afc5',
+    muted: '#1c2329',
+    mutedForeground: '#95a49e',
 
     // Accent highlights (badges, selected items, focus rings)
-    accent: '#302840',
-    accentForeground: '#e8e0f0',
+    accent: '#24372f',
+    accentForeground: '#eef4f0',
 
     // Destructive actions (delete, error states)
-    destructive: '#ff5c6c',
-    destructiveForeground: '#1a0000',
+    destructive: '#ff8378',
+    destructiveForeground: '#26100e',
 
     // Borders and input outlines
-    border: '#393148',
-    input: '#393148',
+    border: '#2a343b',
+    input: '#2a343b',
   },
   dark: {
-    text: '#e8e0f0',
-    tint: '#ff2d78',
-    background: '#0a0a12',
-    foreground: '#e8e0f0',
-    card: '#141422',
-    cardForeground: '#e8e0f0',
-    primary: '#ff2d78',
-    primaryForeground: '#1a0010',
-    secondary: '#00ffcc',
-    secondaryForeground: '#07130f',
-    muted: '#1e1e30',
-    mutedForeground: '#b7afc5',
-    accent: '#302840',
-    accentForeground: '#e8e0f0',
-    destructive: '#ff5c6c',
-    destructiveForeground: '#1a0000',
-    border: '#393148',
-    input: '#393148',
+    text: '#eef4f0',
+    tint: '#9df3d1',
+    background: '#0d1013',
+    foreground: '#eef4f0',
+    card: '#151a1f',
+    cardForeground: '#eef4f0',
+    primary: '#9df3d1',
+    primaryForeground: '#102017',
+    secondary: '#78cba9',
+    secondaryForeground: '#0c2118',
+    muted: '#1c2329',
+    mutedForeground: '#95a49e',
+    accent: '#24372f',
+    accentForeground: '#eef4f0',
+    destructive: '#ff8378',
+    destructiveForeground: '#26100e',
+    border: '#2a343b',
+    input: '#2a343b',
   },
 
   // Border radius (in px). Sync from the sibling web artifact's --radius

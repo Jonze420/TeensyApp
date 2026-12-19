@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import {
   createSynthVoice,
   releaseSynthVoice,
+  setSynthVoicePitchBend,
+  setSynthVoiceParameter,
   type PedalboardSettings,
   type SynthVoice,
 } from '@/lib/pedalboard-graph';
@@ -34,6 +36,8 @@ const listeners = new Set<(state: AudioEngineSnapshot) => void>();
 const noteRequests = new Map<number, number>();
 const voices = new Map<number, { voice: SynthVoice; release: number }>();
 const MAX_POLYPHONY = 8;
+let pitchBendRangeSemitones = 2;
+let pitchBendValue = 8192;
 let runtime: AudioRuntime | null = null;
 let runtimePromise: Promise<AudioRuntime> | null = null;
 const loopSources: Array<{ source: AudioBufferSourceNodeLike; gain: GainNodeLike }> = [];
@@ -121,6 +125,25 @@ export function configurePedalboard(settings: {
   }
 }
 
+function applyCurrentPitchBend() {
+  const semitones = ((pitchBendValue - 8192) / 8192) * pitchBendRangeSemitones;
+  for (const active of voices.values()) setSynthVoicePitchBend(active.voice, semitones);
+}
+
+export function setSynthPitchBendRange(semitones: number) {
+  pitchBendRangeSemitones = Math.max(1, Math.min(12, Math.round(semitones)));
+  applyCurrentPitchBend();
+}
+
+export function setSynthPitchBend(value: number) {
+  pitchBendValue = Math.max(0, Math.min(16383, Math.round(value)));
+  applyCurrentPitchBend();
+}
+
+export function setSynthAudioParameter(key: keyof SynthParams, value: number) {
+  for (const active of voices.values()) setSynthVoiceParameter(active.voice, key, value);
+}
+
 export function startSynthNote(midi: number, params: SynthParams, velocity = 0.8): boolean {
   const request = (noteRequests.get(midi) ?? 0) + 1;
   noteRequests.set(midi, request);
@@ -141,6 +164,7 @@ export function startSynthNote(midi: number, params: SynthParams, velocity = 0.8
         stopSynthNote(oldestMidi);
       }
       const voice = createSynthVoice(audioRuntime.context, audioRuntime.synthInput, midi, params, velocity);
+      setSynthVoicePitchBend(voice, ((pitchBendValue - 8192) / 8192) * pitchBendRangeSemitones);
       voices.set(midi, { voice, release: params.ampRelease });
     })
     .catch(() => {

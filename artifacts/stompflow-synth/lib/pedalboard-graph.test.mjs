@@ -7,6 +7,8 @@ import {
   createSynthVoice,
   PEDALBOARD_SIGNAL_ORDER,
   releaseSynthVoice,
+  setSynthVoicePitchBend,
+  setSynthVoiceParameter,
 } from './pedalboard-graph.ts';
 import { FACTORY_PATCHES } from '../constants/studio.ts';
 
@@ -282,6 +284,36 @@ test('factory voice menu contains distinct playable patches with audition contro
   assert.equal(wind.delayFeedback.gain.value, windPatch.params.delayFeedback);
   assert.ok(wind.filter.frequency.events.some(([type]) => type === 'ramp'));
   assert.ok(wind.delayNodes.some((node) => node.connections.includes(destination)));
+});
+
+test('pitch bend moves both oscillators relative to their original tuned frequencies', () => {
+  const context = new FakeContext();
+  const patch = FACTORY_PATCHES[0];
+  const voice = createSynthVoice(context, new FakeNode('output'), 69, patch.params);
+  const original = [...voice.baseFrequencies];
+
+  setSynthVoicePitchBend(voice, 12);
+  assert.deepEqual(voice.oscillators.map((oscillator) => oscillator.frequency.value), original.map((frequency) => frequency * 2));
+
+  setSynthVoicePitchBend(voice, -12);
+  assert.deepEqual(voice.oscillators.map((oscillator) => oscillator.frequency.value), original.map((frequency) => frequency / 2));
+});
+
+test('assignable wheel parameters update held voices in the live audio graph', () => {
+  const context = new FakeContext();
+  const patch = FACTORY_PATCHES.find((voice) => voice.params.mgFreq > 0 && voice.params.mgPitchDepth > 0);
+  assert.ok(patch);
+  const voice = createSynthVoice(context, new FakeNode('output'), 60, patch.params);
+
+  setSynthVoiceParameter(voice, 'cutoff', 2200);
+  assert.equal(voice.baseCutoff, 2200);
+  assert.equal(voice.filter.frequency.value, 2200);
+
+  setSynthVoiceParameter(voice, 'resonance', 8);
+  assert.equal(voice.filter.Q.value, 8);
+
+  setSynthVoiceParameter(voice, 'mgPitchDepth', 80);
+  assert.ok(voice.pitchModGains.every((gain, index) => gain.gain.value === voice.baseFrequencies[index] * 80 / 1200));
 });
 
 test('releasing a voice ramps from its scheduled envelope level instead of a stale AudioParam value', () => {

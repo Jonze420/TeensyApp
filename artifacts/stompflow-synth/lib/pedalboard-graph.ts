@@ -122,7 +122,11 @@ export interface SynthParamsLike {
 }
 
 export type SynthVoice = {
+  context: AudioContextLike;
   oscillators: OscillatorNodeLike[];
+  baseFrequencies: number[];
+  pitchModGains: GainNodeLike[];
+  filterModGain: GainNodeLike | null;
   noiseSources: AudioBufferSourceNodeLike[];
   modulators: OscillatorNodeLike[];
   envelope: GainNodeLike;
@@ -424,26 +428,29 @@ export function createSynthVoice(
   }
 
   const modulators: OscillatorNodeLike[] = [];
-  const lfoFrequency = clamp(params.mgFreq, 0, 20);
+  const pitchModGains: GainNodeLike[] = [];
+  let filterModGain: GainNodeLike | null = null;
+  // A zero-rate patch stays unchanged while its LFO depths are zero, but can still respond to a live mod-wheel assignment.
+  const lfoFrequency = clamp(params.mgFreq > 0 ? params.mgFreq : 4.5, 0.1, 20);
   const pitchDepth = clamp(params.mgPitchDepth, 0, 100);
   const filterDepth = clamp(params.mgFilterDepth, 0, 4_000);
-  if (lfoFrequency > 0 && (pitchDepth > 0 || filterDepth > 0)) {
+  if (lfoFrequency > 0) {
     const lfo = context.createOscillator();
-    const filterModGain = context.createGain();
     lfo.type = 'sine';
     lfo.frequency.value = lfoFrequency;
     for (const oscillator of oscillators) {
       const baseFrequency = oscillator.frequency.value;
       const depth = context.createGain();
       depth.gain.value = baseFrequency * pitchDepth / 1_200;
+      pitchModGains.push(depth);
       lfo.connect(depth);
       depth.connect(oscillator.frequency);
     }
-    if (filterDepth > 0) {
-      filterModGain.gain.value = filterDepth;
-      lfo.connect(filterModGain);
-      filterModGain.connect(filter.frequency);
-    }
+    const filterDepthGain = context.createGain();
+    filterDepthGain.gain.value = filterDepth;
+    lfo.connect(filterDepthGain);
+    filterDepthGain.connect(filter.frequency);
+    filterModGain = filterDepthGain;
     lfo.start();
     modulators.push(lfo);
   }
@@ -499,7 +506,11 @@ export function createSynthVoice(
     envelope.gain.setTargetAtTime?.(sustainLevel, now + attack, decay);
   }
   return {
+    context,
     oscillators,
+    baseFrequencies: [frequency, secondFrequency],
+    pitchModGains,
+    filterModGain,
     noiseSources,
     modulators,
     envelope,
@@ -520,6 +531,35 @@ export function createSynthVoice(
     delayFeedbackLevel,
     delayTimeSeconds,
   };
+}
+
+export function setSynthVoicePitchBend(voice: SynthVoice, semitones: number): void {
+  const safeSemitones = clamp(semitones, -12, 12);
+  const ratio = Math.pow(2, safeSemitones / 12);
+  voice.oscillators.forEach((oscillator, index) => {
+    const baseFrequency = voice.baseFrequencies[index];
+    if (baseFrequency !== undefined) oscillator.frequency.value = baseFrequency * ratio;
+  });
+}
+
+export function setSynthVoiceParameter(voice: SynthVoice, key: keyof SynthParamsLike, value: number): void {
+  if (key === 'cutoff') {
+    voice.baseCutoff = clamp(value, 80, 16_000);
+    const now = voice.context.currentTime;
+    voice.filter.frequency.cancelScheduledValues?.(now);
+    if (voice.filter.frequency.setValueAtTime) voice.filter.frequency.setValueAtTime(voice.baseCutoff, now);
+    else voice.filter.frequency.value = voice.baseCutoff;
+  } else if (key === 'resonance') {
+    voice.filter.Q.value = clamp(value, 0.1, 20);
+  } else if (key === 'mgPitchDepth') {
+    const depth = clamp(value, 0, 100);
+    voice.pitchModGains.forEach((gain, index) => {
+      const baseFrequency = voice.baseFrequencies[index] ?? 0;
+      gain.gain.value = baseFrequency * depth / 1_200;
+    });
+  } else if (key === 'mgFilterDepth' && voice.filterModGain) {
+    voice.filterModGain.gain.value = clamp(value, 0, 4_000);
+  }
 }
 
 export function releaseSynthVoice(context: AudioContextLike, voice: SynthVoice, release: number): void {

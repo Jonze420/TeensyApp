@@ -1,7 +1,7 @@
 import React, { ReactNode, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, type Href } from 'expo-router';
+import { usePathname, useRouter, type Href } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useTransport } from '@/contexts/TransportContext';
@@ -120,6 +120,8 @@ function MasterTransportBar({
   const transport = useTransport();
   const loopz = useLoopz();
   const router = useRouter();
+  const pathname = usePathname();
+  const { width } = useWindowDimensions();
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
   const isRecording = loopz.phase === 'recording' || loopz.phase === 'overdubbing';
@@ -201,8 +203,16 @@ function MasterTransportBar({
           style={[styles.masterTransport, { borderColor: colors.border, backgroundColor: colors.card }]}
         >
           <View style={styles.masterTransportCopy}>
-            <View style={[styles.transportStatusDot, { backgroundColor: statusColor }]} />
-            <Text accessibilityLiveRegion="polite" style={[styles.masterTransportState, { color: statusColor }]} numberOfLines={1}>{statusLabel}</Text>
+            <View style={[styles.studioBrandMark, { borderColor: colors.secondary, backgroundColor: `${colors.secondary}16` }]}>
+              <Text style={[styles.studioBrandInitials, { color: colors.primary }]}>SF</Text>
+            </View>
+            <View style={styles.studioBrandCopy}>
+              <Text style={[styles.studioBrandName, { color: colors.foreground }]}>STOMPFLOW</Text>
+              <View style={styles.studioStatus}>
+                <View style={[styles.transportStatusDot, { backgroundColor: statusColor }]} />
+                <Text accessibilityLiveRegion="polite" style={[styles.masterTransportState, { color: statusColor }]} numberOfLines={1}>{statusLabel}</Text>
+              </View>
+            </View>
           </View>
           <View style={styles.masterTransportActions}>
             {actions.map((action) => (
@@ -220,12 +230,50 @@ function MasterTransportBar({
                 ]}
               >
                 <Ionicons name={action.icon} size={14} color={action.color} />
-                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.transportActionLabel, { color: action.color }]}>{action.label}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.transportActionLabel, { color: action.color }]}>
+                  {width < 390 ? ({
+                    'master-play-all': 'PLAY',
+                    'master-stop-all': 'STOP',
+                    'master-record': 'REC',
+                    'master-options': 'MENU',
+                  } as Record<string, string>)[action.testID] : action.label}
+                </Text>
               </Pressable>
             ))}
           </View>
         </View>
         <StudioControlMenus activeMenu={activeMenu} onActiveMenuChange={onActiveMenuChange} />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.studioQuickNav}
+          accessibilityLabel="Studio page navigation"
+        >
+          {QUICK_LINKS.map((link) => {
+            const active = pathname === link.route || (link.route === '/' && (pathname === '/index' || pathname === '/'));
+            return (
+              <Pressable
+                key={link.label}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${link.label} page`}
+                accessibilityState={{ selected: active }}
+                onPress={() => router.replace(link.route)}
+                testID={`studio-tab-${link.label.toLowerCase()}`}
+                style={({ pressed }) => [
+                  styles.studioQuickNavItem,
+                  {
+                    borderColor: active ? `${colors.primary}80` : colors.border,
+                    backgroundColor: active ? `${colors.primary}16` : colors.card,
+                    opacity: pressed ? 0.72 : 1,
+                  },
+                ]}
+              >
+                <Ionicons name={link.icon} size={12} color={active ? colors.primary : colors.mutedForeground} />
+                <Text numberOfLines={1} style={[styles.studioQuickNavLabel, { color: active ? colors.primary : colors.mutedForeground }]}>{link.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <Modal
@@ -457,12 +505,20 @@ const styles = StyleSheet.create({
   fixedBody: { flex: 1, minHeight: 0 },
   toolbarStack: { position: 'relative', zIndex: 40, overflow: 'visible' },
   masterTransport: { minHeight: 60, borderWidth: 1, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  masterTransportCopy: { width: 34, flexShrink: 0, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  masterTransportCopy: { width: 82, flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  studioBrandMark: { width: 29, height: 29, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  studioBrandInitials: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: -0.3 },
+  studioBrandCopy: { minWidth: 0, gap: 4 },
+  studioBrandName: { fontFamily: 'Inter_700Bold', fontSize: 7, letterSpacing: 0.3 },
+  studioStatus: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   transportStatusDot: { width: 7, height: 7, borderRadius: 4 },
   masterTransportState: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.4 },
   masterTransportActions: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
   transportAction: { flex: 1, minWidth: 0, minHeight: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 2, paddingVertical: 4, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
   transportActionLabel: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.15 },
+  studioQuickNav: { minWidth: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, paddingVertical: 6 },
+  studioQuickNavItem: { flex: 1, minWidth: 0, minHeight: 40, borderWidth: 1, borderRadius: 8, paddingHorizontal: 2, paddingVertical: 3, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  studioQuickNavLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 7 },
   optionsOverlay: { flex: 1, justifyContent: 'center', padding: 18 },
   optionsCard: { width: '100%', maxWidth: 390, alignSelf: 'center', borderWidth: 1, borderRadius: 14, padding: 15 },
   optionsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },

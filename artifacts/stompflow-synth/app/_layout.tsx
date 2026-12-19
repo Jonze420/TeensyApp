@@ -12,8 +12,10 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
+import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import studioColors from '@/constants/colors';
 import { StudioProvider } from '@/contexts/StudioContext';
 import { AudioEngineProvider } from '@/contexts/AudioEngineContext';
 import { LoopzProvider } from '@/contexts/LoopzContext';
@@ -35,6 +37,7 @@ function RootLayoutNav() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
+    ...Ionicons.font,
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
@@ -57,7 +60,7 @@ export default function RootLayout() {
   }, [appReady]);
 
   if (!appReady) {
-    return <View style={{ flex: 1, backgroundColor: '#090a11' }} />;
+    return <View style={{ flex: 1, backgroundColor: studioColors.dark.background }} />;
   }
 
   return (

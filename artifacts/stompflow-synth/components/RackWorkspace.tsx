@@ -1,6 +1,6 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Panel, ActionButton } from '@/components/StudioUI';
 import { useStudio } from '@/contexts/StudioContext';
 import { useColors } from '@/hooks/useColors';
@@ -13,6 +13,7 @@ export type RackPaneDefinition = {
   leading?: ReactNode;
   trailing?: ReactNode;
   actions?: ReactNode;
+  detachable?: boolean;
 };
 
 function RackControl({
@@ -58,11 +59,18 @@ export function RackWorkspace({
   const { state, update } = useStudio();
   const colors = useColors();
   const { width, height } = useWindowDimensions();
+  const [detachedPaneId, setDetachedPaneId] = useState<string | null>(null);
   const canUseColumns = width >= 760 || (width > height && width >= 640);
   const paneIds = panes.map((pane) => pane.id);
+  const defaultPaneOrder = workspaceId === 'synth'
+    ? [...panes].sort((a, b) => {
+      const priority: Record<string, number> = { performance: 0, arpeggiator: 1, 'voice-bank': 2, synthesis: 3, 'hardware-midi': 4 };
+      return (priority[a.id] ?? 100) - (priority[b.id] ?? 100);
+    }).map((pane) => pane.id)
+    : paneIds;
   const saved = state.workspaceLayouts[workspaceId];
   const layout: RackLayout = {
-    order: [...(saved?.order ?? []).filter((id) => paneIds.includes(id)), ...paneIds.filter((id) => !saved?.order?.includes(id))],
+    order: [...(saved?.order ?? []).filter((id) => paneIds.includes(id)), ...defaultPaneOrder.filter((id) => !saved?.order?.includes(id))],
     collapsed: (saved?.collapsed ?? []).filter((id) => paneIds.includes(id)),
     sizes: saved?.sizes ?? {},
     halfWidth: (saved?.halfWidth ?? []).filter((id) => paneIds.includes(id)),
@@ -105,6 +113,10 @@ export function RackWorkspace({
     delete workspaceLayouts[workspaceId];
     update({ workspaceLayouts });
   };
+  const setPaneSize = (paneId: string, size: 'compact' | 'standard' | 'tall') => {
+    saveLayout({ ...layout, sizes: { ...layout.sizes, [paneId]: size } });
+  };
+  const detachedPane = orderedPanes.find((pane) => pane.id === detachedPaneId);
 
   return (
     <View style={styles.workspace}>
@@ -115,21 +127,20 @@ export function RackWorkspace({
         </View>
         <View style={styles.toolbarActions}>
           <ActionButton
-            label="EXPAND ALL"
+            label="OPEN ALL"
             compact
             secondary
             onPress={() => saveLayout({ ...layout, collapsed: [] })}
             testID={`${workspaceId}-expand-all`}
           />
           <ActionButton
-            label="COLLAPSE ALL"
+            label="CLOSE ALL"
             compact
             onPress={() => saveLayout({ ...layout, collapsed: [...paneIds] })}
             testID={`${workspaceId}-collapse-all`}
           />
           <ActionButton label="RESET" compact onPress={resetLayout} testID={`${workspaceId}-reset-layout`} />
         </View>
-        <Text style={[styles.toolbarHint, { color: colors.mutedForeground }]}>Use the arrows to rearrange panels. Layout saves on this device.</Text>
       </View>
 
       <View style={styles.rackGrid}>
@@ -167,6 +178,21 @@ export function RackWorkspace({
                       disabled={index === orderedPanes.length - 1}
                       testID={`${workspaceId}-${pane.id}-move-down`}
                     />
+                    {pane.detachable ? (
+                      <RackControl
+                        label={`${detachedPaneId === pane.id ? 'Attach' : 'Detach'} ${pane.title}`}
+                        icon={detachedPaneId === pane.id ? 'return-down-back-outline' : 'open-outline'}
+                        onPress={() => {
+                          if (detachedPaneId === pane.id) {
+                            setDetachedPaneId(null);
+                          } else {
+                            saveLayout({ ...layout, collapsed: layout.collapsed.filter((id) => id !== pane.id) });
+                            setDetachedPaneId(pane.id);
+                          }
+                        }}
+                        testID={`${workspaceId}-${pane.id}-detach`}
+                      />
+                    ) : null}
                     {canUseColumns ? (
                       <RackControl
                         label={`${halfWidth ? 'Make full width' : 'Make half width'} ${pane.title}`}
@@ -185,7 +211,13 @@ export function RackWorkspace({
                   </View>
                 </View>
                 {!collapsed ? (
-                  size === 'compact' ? (
+                  detachedPaneId === pane.id ? (
+                    <View style={[styles.detachedPlaceholder, { borderColor: colors.border, backgroundColor: colors.muted }]}>
+                      <Ionicons name="open-outline" size={18} color={colors.secondary} />
+                      <Text style={[styles.detachedHint, { color: colors.mutedForeground }]}>Performance Deck is in its floating window.</Text>
+                      <ActionButton label="ATTACH PANEL" compact secondary onPress={() => setDetachedPaneId(null)} testID={`${workspaceId}-${pane.id}-attach`} />
+                    </View>
+                  ) : size === 'compact' ? (
                     <ScrollView nestedScrollEnabled style={styles.compactBody} showsVerticalScrollIndicator>
                       {pane.children}
                     </ScrollView>
@@ -198,17 +230,125 @@ export function RackWorkspace({
           );
         })}
       </View>
+      {detachedPane ? (
+        <DetachedRackPane
+          pane={detachedPane}
+          size={layout.sizes[detachedPane.id] ?? 'standard'}
+          onSizeChange={(size) => setPaneSize(detachedPane.id, size)}
+          onAttach={() => setDetachedPaneId(null)}
+          screenWidth={width}
+          screenHeight={height}
+        />
+      ) : null}
     </View>
+  );
+}
+
+function DetachedRackPane({
+  pane,
+  size,
+  onSizeChange,
+  onAttach,
+  screenWidth,
+  screenHeight,
+}: {
+  pane: RackPaneDefinition;
+  size: 'compact' | 'standard' | 'tall';
+  onSizeChange: (size: 'compact' | 'standard' | 'tall') => void;
+  onAttach: () => void;
+  screenWidth: number;
+  screenHeight: number;
+}) {
+  const colors = useColors();
+  const position = useRef({ x: 0, y: 0 });
+  const dragStart = useRef({ x: 0, y: 0 });
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  position.current = offset;
+  const modalWidth = Math.min(screenWidth - 24, size === 'compact' ? 390 : size === 'tall' ? 720 : 560);
+  const modalHeight = Math.min(screenHeight - 40, size === 'compact' ? 480 : size === 'tall' ? screenHeight - 40 : 680);
+  const panResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => { dragStart.current = position.current; },
+    onPanResponderMove: (_event, gesture) => {
+      const maxX = Math.max(0, (screenWidth - modalWidth) / 2);
+      const maxY = Math.max(0, (screenHeight - modalHeight) / 2);
+      setOffset({
+        x: Math.max(-maxX, Math.min(maxX, dragStart.current.x + gesture.dx)),
+        y: Math.max(-maxY, Math.min(maxY, dragStart.current.y + gesture.dy)),
+      });
+    },
+  }), [modalHeight, modalWidth, screenHeight, screenWidth]);
+  const sizes: ('compact' | 'standard' | 'tall')[] = ['compact', 'standard', 'tall'];
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onAttach} statusBarTranslucent>
+      <View style={styles.detachedOverlay}>
+        <View
+          style={[
+            styles.detachedWindow,
+            {
+              width: modalWidth,
+              height: modalHeight,
+              borderColor: colors.border,
+              backgroundColor: colors.background,
+              transform: [{ translateX: offset.x }, { translateY: offset.y }],
+            },
+          ]}
+          testID={`${pane.id}-floating-window`}
+        >
+          <View style={[styles.detachedHeader, { borderBottomColor: colors.border }]}>
+            <View {...panResponder.panHandlers} style={styles.detachedDragHandle}>
+              <Ionicons name="move-outline" size={16} color={colors.secondary} />
+              <View style={styles.detachedHeaderCopy}>
+                <Text style={[styles.detachedWindowTitle, { color: colors.foreground }]}>{pane.title}</Text>
+                <Text style={[styles.detachedWindowHint, { color: colors.mutedForeground }]}>DRAG TO MOVE</Text>
+              </View>
+            </View>
+            <View style={styles.detachedWindowActions}>
+              {sizes.map((option, index) => (
+                <Pressable
+                  key={option}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Resize ${pane.title} ${option}`}
+                  accessibilityState={{ selected: size === option }}
+                  onPress={() => onSizeChange(option)}
+                  style={[
+                    styles.detachedSizeButton,
+                    {
+                      borderColor: size === option ? colors.primary : colors.border,
+                      backgroundColor: size === option ? `${colors.primary}22` : colors.card,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.detachedSizeText, { color: size === option ? colors.primary : colors.mutedForeground }]}>{['S', 'M', 'L'][index]}</Text>
+                </Pressable>
+              ))}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Attach ${pane.title} to rack`}
+                onPress={onAttach}
+                style={[styles.detachedAttachButton, { borderColor: colors.border, backgroundColor: colors.card }]}
+              >
+                <Ionicons name="return-down-back-outline" size={17} color={colors.secondary} />
+              </Pressable>
+            </View>
+          </View>
+          <ScrollView style={styles.detachedContent} contentContainerStyle={styles.detachedContentInner} showsVerticalScrollIndicator>
+            {pane.children}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   workspace: { width: '100%' },
-  toolbar: { borderWidth: 1, borderRadius: 11, padding: 11, marginTop: 12, marginBottom: 3 },
-  toolbarCopy: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 8 },
-  toolbarLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.3 },
-  toolbarActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  toolbarHint: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16, marginTop: 7 },
+  toolbar: { minHeight: 52, borderWidth: 1, borderRadius: 11, paddingHorizontal: 9, paddingVertical: 7, marginTop: 7, marginBottom: 3, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7 },
+  toolbarCopy: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  toolbarLabel: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.8 },
+  toolbarActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 },
   rackGrid: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1 },
   fullPanel: { width: '100%' },
   halfPanel: { width: '48%', flexGrow: 1, flexShrink: 1, minWidth: 300 },
@@ -219,4 +359,19 @@ const styles = StyleSheet.create({
   control: { width: 30, height: 30, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   compactBody: { maxHeight: 190 },
   tallBody: { minHeight: 300 },
+  detachedPlaceholder: { borderWidth: 1, borderRadius: 10, padding: 12, gap: 8, alignItems: 'flex-start' },
+  detachedHint: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16 },
+  detachedOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', alignItems: 'center', justifyContent: 'center', padding: 12 },
+  detachedWindow: { borderWidth: 1, borderRadius: 16, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.48, shadowRadius: 22, elevation: 18 },
+  detachedHeader: { minHeight: 58, borderBottomWidth: 1, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  detachedDragHandle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
+  detachedHeaderCopy: { minWidth: 0, gap: 2 },
+  detachedWindowTitle: { fontFamily: 'Inter_700Bold', fontSize: 12 },
+  detachedWindowHint: { fontFamily: 'Inter_700Bold', fontSize: 7, letterSpacing: 1 },
+  detachedWindowActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  detachedSizeButton: { width: 27, height: 27, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  detachedSizeText: { fontFamily: 'Inter_700Bold', fontSize: 9 },
+  detachedAttachButton: { width: 30, height: 30, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  detachedContent: { flex: 1 },
+  detachedContentInner: { padding: 12, paddingBottom: 24 },
 });

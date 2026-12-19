@@ -1,13 +1,15 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { ActionButton, SectionTitle, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
 import { HardwareMidiPanel } from '@/components/HardwareMidiPanel';
+import { PerformanceWheelControls } from '@/components/PerformanceWheelControls';
 import { useMidi } from '@/contexts/MidiContext';
 import { useStudio } from '@/contexts/StudioContext';
-import { startSynthNote, stopSynthNote } from '@/lib/synth-audio';
+import { setSynthAudioParameter, startSynthNote, stopSynthNote } from '@/lib/synth-audio';
 import { useColors } from '@/hooks/useColors';
 
 const CHROMATIC_NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -16,8 +18,9 @@ export default function InstrumentScreen() {
   const { state, update, selectPatch, factoryPatches } = useStudio();
   const midi = useMidi();
   const colors = useColors();
+  const router = useRouter();
   const [octave, setOctave] = useState(0);
-  const [voicePickerOpen, setVoicePickerOpen] = useState(true);
+  const [voicePickerOpen, setVoicePickerOpen] = useState(false);
   const voicePreviewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heldArpNotes = React.useRef<number[]>([]);
   const arpStep = React.useRef(0);
@@ -141,6 +144,7 @@ export default function InstrumentScreen() {
         params: { ...currentParams, [key]: value },
       },
     });
+    setSynthAudioParameter(key, value);
     midi.sendParameter(key, value);
   };
 
@@ -163,8 +167,8 @@ export default function InstrumentScreen() {
             ]}
           >
             <View style={styles.voiceSelectorCopy}>
-              <Text style={[styles.voiceSelectorLabel, { color: colors.mutedForeground }]}>SYNTH VOICE MENU</Text>
-              <Text style={[styles.voiceSelectorHint, { color: colors.secondary }]}>{patches.length} voices · {state.activePatch.bankCode} {state.activePatch.name}</Text>
+              <Text style={[styles.voiceSelectorLabel, { color: colors.mutedForeground }]}>CURRENT PATCH · {patches.length} VOICES</Text>
+              <Text style={[styles.voiceSelectorHint, { color: colors.foreground }]}>{state.activePatch.bankCode} · {state.activePatch.name}</Text>
             </View>
             <Ionicons name={voicePickerOpen ? 'chevron-up' : 'chevron-down'} size={20} color={colors.secondary} />
           </Pressable>
@@ -214,6 +218,7 @@ export default function InstrumentScreen() {
     {
       id: 'performance',
       title: 'Performance Deck',
+      detachable: true,
       children: (
         <>
           <SectionTitle trailing={<Tag tone="secondary">VOICE {state.activePatch.bankCode}</Tag>}>Now playing</SectionTitle>
@@ -225,7 +230,23 @@ export default function InstrumentScreen() {
             <Ionicons name="pulse-outline" size={23} color={colors.primary} />
           </View>
           <Text style={[styles.hint, { color: colors.mutedForeground, marginTop: 10 }]}>Choose a voice in the Voice Bank menu above, then play the keyboard.</Text>
-          <SectionTitle trailing={<Tag>TOUCH PERFORMANCE</Tag>}>Keyboard</SectionTitle>
+          <View style={styles.deckActions}>
+            <SectionTitle trailing={<Tag>TOUCH PERFORMANCE</Tag>}>Keyboard</SectionTitle>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open detachable piano roll"
+              onPress={() => router.push('/sequence')}
+              testID="open-piano-roll"
+              style={({ pressed }) => [
+                styles.pianoRollButton,
+                { borderColor: colors.border, backgroundColor: colors.muted, opacity: pressed ? 0.76 : 1 },
+              ]}
+            >
+              <Ionicons name="grid-outline" size={14} color={colors.secondary} />
+              <Text style={[styles.pianoRollLabel, { color: colors.foreground }]}>PIANO ROLL</Text>
+            </Pressable>
+          </View>
+          <PerformanceWheelControls />
           <View style={styles.octaveRow}>
             <Text style={[styles.hint, { color: colors.mutedForeground }]}>Press and hold a key to audition</Text>
             <View style={styles.octaveButtons}>
@@ -335,9 +356,38 @@ export default function InstrumentScreen() {
   return (
     <StudioScreen
       eyebrow="STOMPFLOW STUDIOS / DW-8000"
-      title="Synth"
-      subtitle="Play, shape, and save a DW-8000-inspired patch for your StompFlow sessions."
+      title="Play the room."
+      subtitle="DW-8000 voice engine · touch play"
     >
+      <View style={[styles.midiStatusCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
+        <View style={styles.midiStatusCopy}>
+          <View style={[styles.midiStatusDot, { backgroundColor: midi.isConnected ? colors.primary : colors.destructive }]} />
+          <View style={styles.midiStatusText}>
+            <Text style={[styles.midiStatusTitle, { color: colors.foreground }]}>
+              {midi.activeTransport === 'usb' ? 'USB MIDI CONNECTED' : midi.activeTransport === 'ble' ? 'BLE MIDI CONNECTED' : midi.bleStatus === 'scanning' ? 'SCANNING FOR MIDI' : 'MIDI DISCONNECTED'}
+            </Text>
+            <Text style={[styles.midiStatusHint, { color: colors.mutedForeground }]}>BLE / USB MIDI READY</Text>
+          </View>
+        </View>
+        {!midi.isConnected ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Connect to a BLE MIDI device"
+            accessibilityState={{ disabled: midi.bleStatus === 'scanning' || midi.bleStatus === 'connecting' }}
+            disabled={midi.bleStatus === 'scanning' || midi.bleStatus === 'connecting'}
+            onPress={() => { void midi.scanBle(); }}
+            testID="midi-connect"
+            style={({ pressed }) => [
+              styles.midiConnectButton,
+              { backgroundColor: colors.accent, borderColor: colors.secondary, opacity: pressed ? 0.75 : 1 },
+            ]}
+          >
+            <Text style={[styles.midiConnectText, { color: colors.primary }]}>
+              {midi.bleStatus === 'scanning' ? 'SCAN…' : midi.bleStatus === 'connecting' ? 'CONNECTING…' : 'CONNECT'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       <RackWorkspace workspaceId="synth" panes={rackPanes} />
     </StudioScreen>
   );
@@ -359,6 +409,17 @@ const styles = StyleSheet.create({
   voiceOptionCopy: { flex: 1, gap: 4 },
   patchChipCode: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1 },
   patchChipName: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
+  midiStatusCard: { minHeight: 58, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  midiStatusCopy: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  midiStatusDot: { width: 8, height: 8, borderRadius: 5 },
+  midiStatusText: { flex: 1, minWidth: 0, gap: 3 },
+  midiStatusTitle: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.5 },
+  midiStatusHint: { fontFamily: 'Inter_400Regular', fontSize: 8, letterSpacing: 0.5 },
+  midiConnectButton: { minHeight: 34, paddingHorizontal: 11, borderWidth: 1, borderRadius: 8, justifyContent: 'center' },
+  midiConnectText: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.4 },
+  deckActions: { minHeight: 37, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7, marginTop: 13 },
+  pianoRollButton: { minHeight: 34, paddingHorizontal: 9, borderWidth: 1, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  pianoRollLabel: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.5 },
   octaveRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 12 },
   hint: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 18, flex: 1 },
   octaveButtons: { flexDirection: 'row', alignItems: 'center', gap: 9 },
