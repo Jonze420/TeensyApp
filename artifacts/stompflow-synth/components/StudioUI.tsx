@@ -1,11 +1,13 @@
 import React, { ReactNode, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useTransport } from '@/contexts/TransportContext';
 import { useLoopz } from '@/contexts/LoopzContext';
+import { useStudioAppearance, type StudioOrientationPreference } from '@/contexts/StudioAppearanceContext';
 import { useColors } from '@/hooks/useColors';
 import { StudioControlMenus, type StudioControlMenu } from '@/components/StudioControlMenus';
 import { stopAllSynthNotes } from '@/lib/synth-audio';
@@ -97,6 +99,7 @@ export function MasterTransportBar() {
   const transport = useTransport();
   const loopz = useLoopz();
   const router = useRouter();
+  const { theme, setTheme, orientation, setOrientation, orientationError, storageError } = useStudioAppearance();
   const [activeMenu, setActiveMenu] = useState<StudioControlMenu>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
@@ -170,6 +173,7 @@ export function MasterTransportBar() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.headerSafeArea, { backgroundColor: colors.background }]}>
+      <StatusBar style={theme === 'daylight' ? 'dark' : 'light'} />
       <View style={[styles.headerWrapper, {
         width: '100%',
         maxWidth: 1280,
@@ -220,21 +224,26 @@ export function MasterTransportBar() {
         animationType="fade"
         onRequestClose={() => setOptionsOpen(false)}
       >
-        <View style={[styles.optionsOverlay, { backgroundColor: `${colors.background}E8` }]}>
+          <View style={[styles.optionsOverlay, { backgroundColor: `${colors.background}E8` }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close quick navigation"
             onPress={() => setOptionsOpen(false)}
             style={StyleSheet.absoluteFill}
           />
-          <View
-            accessibilityViewIsModal
-            style={[styles.optionsCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          <ScrollView
+            style={styles.optionsModalScroll}
+            contentContainerStyle={styles.optionsModalContent}
+            showsVerticalScrollIndicator={false}
           >
+            <View
+              accessibilityViewIsModal
+              style={[styles.optionsCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
             <View style={styles.optionsHeader}>
               <View style={styles.optionsHeaderCopy}>
-                <Text accessibilityRole="header" style={[styles.optionsTitle, { color: colors.foreground }]}>QUICK NAVIGATION</Text>
-                <Text style={[styles.optionsSubtitle, { color: colors.mutedForeground }]}>Open a studio workspace</Text>
+                <Text accessibilityRole="header" style={[styles.optionsTitle, { color: colors.foreground }]}>STUDIO OPTIONS</Text>
+                <Text style={[styles.optionsSubtitle, { color: colors.mutedForeground }]}>Workspaces, appearance, and orientation</Text>
               </View>
               <Pressable
                 accessibilityRole="button"
@@ -268,7 +277,59 @@ export function MasterTransportBar() {
                 </Pressable>
               ))}
             </View>
-          </View>
+            <View style={[styles.displaySection, { borderTopColor: colors.border }]}>
+              <Text accessibilityRole="header" style={[styles.displayHeading, { color: colors.mutedForeground }]}>APPEARANCE</Text>
+              <View style={styles.displayOptionRow}>
+                <DisplayOption
+                  label="NEON NOIR"
+                  accessibilityLabel="Use Neon Noir theme"
+                  icon="moon-outline"
+                  selected={theme === 'neon_noir'}
+                  onPress={() => setTheme('neon_noir')}
+                  colors={colors}
+                  testID="theme-neon-noir"
+                />
+                <DisplayOption
+                  label="DAYLIGHT"
+                  accessibilityLabel="Use Daylight theme"
+                  icon="sunny-outline"
+                  selected={theme === 'daylight'}
+                  onPress={() => setTheme('daylight')}
+                  colors={colors}
+                  testID="theme-daylight"
+                />
+              </View>
+              <Text accessibilityRole="header" style={[styles.displayHeading, { color: colors.mutedForeground }]}>SCREEN ORIENTATION</Text>
+              <View style={styles.displayOptionRow}>
+                {([
+                  { value: 'auto', label: 'AUTO', icon: 'sync-outline' },
+                  { value: 'portrait', label: 'PORTRAIT', icon: 'phone-portrait-outline' },
+                  { value: 'landscape', label: 'LANDSCAPE', icon: 'phone-landscape-outline' },
+                ] as const).map((option) => (
+                  <DisplayOption
+                    key={option.value}
+                    label={option.label}
+                    accessibilityLabel={`Use ${option.value} screen orientation`}
+                    icon={option.icon}
+                    selected={orientation === option.value}
+                    disabled={Platform.OS === 'web' && option.value !== 'auto'}
+                    onPress={() => { void setOrientation(option.value as StudioOrientationPreference); }}
+                    colors={colors}
+                    testID={`orientation-${option.value}`}
+                  />
+                ))}
+              </View>
+              {Platform.OS === 'web' ? (
+                <Text style={[styles.displayHelp, { color: colors.mutedForeground }]}>Web follows the browser or device orientation.</Text>
+              ) : null}
+              {orientationError || storageError ? (
+                <Text accessibilityLiveRegion="polite" style={[styles.displayHelp, { color: colors.destructive }]}>
+                  {orientationError || storageError}
+                </Text>
+              ) : null}
+            </View>
+            </View>
+          </ScrollView>
         </View>
       </Modal>
 
@@ -311,6 +372,49 @@ export function MasterTransportBar() {
         </View>
       </Modal>
     </SafeAreaView>
+  );
+}
+
+function DisplayOption({
+  label,
+  accessibilityLabel,
+  icon,
+  selected,
+  disabled = false,
+  onPress,
+  colors,
+  testID,
+}: {
+  label: string;
+  accessibilityLabel: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  selected: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  colors: ReturnType<typeof useColors>;
+  testID: string;
+}) {
+  const color = selected ? colors.secondary : colors.mutedForeground;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => [
+        styles.displayOption,
+        {
+          borderColor: selected ? colors.secondary : colors.border,
+          backgroundColor: selected ? `${colors.secondary}16` : colors.muted,
+          opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <Ionicons name={icon} size={16} color={color} />
+      <Text numberOfLines={1} style={[styles.displayOptionLabel, { color }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -455,6 +559,8 @@ const styles = StyleSheet.create({
   optionsHeaderCopy: { flex: 1, gap: 4 },
   optionsTitle: { fontFamily: 'Inter_700Bold', fontSize: 14, letterSpacing: 0.9 },
   optionsSubtitle: { fontFamily: 'Inter_400Regular', fontSize: 12 },
+  optionsModalScroll: { width: '100%' },
+  optionsModalContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 4 },
   stopConfirmationCopy: { marginTop: 8, lineHeight: 18 },
   stopConfirmationActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   confirmationButton: { minHeight: 46, flex: 1, minWidth: 0, borderWidth: 1, borderRadius: 8, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
@@ -462,6 +568,12 @@ const styles = StyleSheet.create({
   quickLinkGrid: { gap: 7 },
   quickLink: { minHeight: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 9 },
   quickLinkLabel: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 13 },
+  displaySection: { borderTopWidth: 1, marginTop: 14, paddingTop: 12, gap: 8 },
+  displayHeading: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1 },
+  displayOptionRow: { flexDirection: 'row', gap: 7 },
+  displayOption: { minHeight: 44, minWidth: 0, flex: 1, borderWidth: 1, borderRadius: 8, paddingHorizontal: 4, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  displayOptionLabel: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.2 },
+  displayHelp: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 15 },
   eyebrow: { fontFamily: 'Inter_600SemiBold', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase' },
   title: { fontFamily: 'Inter_700Bold', fontSize: 30, lineHeight: 36, marginTop: 6 },
   subtitle: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 21, marginTop: 7, marginBottom: 20 },

@@ -30,6 +30,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - `artifacts/stompflow-synth/app/(tabs)/` — Synth, Sequence, Effects, Library, LOOPZ, and Projects screens
 - `artifacts/stompflow-synth/constants/studio.ts` — synth parameters and `.420` import/export model
 - `artifacts/stompflow-synth/contexts/StudioContext.tsx` — persisted studio state, patches, and project snapshots
+- `artifacts/stompflow-synth/contexts/StudioAppearanceContext.tsx` — persistent Noir/Day theme and native orientation preferences
 - `artifacts/stompflow-synth/contexts/LoopzContext.tsx` — offline audio-layer capture, playback, local persistence, and `.420` audio import/export
 - `artifacts/stompflow-synth/lib/synth-audio.ts` — shared real-time synth, pedalboard, and live-input control
 - `artifacts/stompflow-synth/lib/pedalboard-graph.ts` — shared DSP graph used by the web and native audio runtimes
@@ -57,6 +58,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - Keep one shared Expo Router source for iOS, Android, and web; place platform-specific development notes under `artifacts/stompflow-synth/platforms/`.
 - Preserve the root workspace lockfile and shared packages. `.easignore` and `.replitignore` exclude caches, uploads, logs, skills, guides, and generated build output without deleting workspace files.
 - Use one global revision for coordinated platform releases: `x.y.z(rev#)`. `version:next` updates iOS `buildNumber`, Android `versionCode`, Expo metadata, and the web export together; build all targets from the same source commit.
+- Keep all six studio screens reachable through the permanent header's Options menu; do not add a redundant bottom navigation bar. The appearance menu persists `neon_noir` / `daylight` and `.420` project UI metadata; native portrait/landscape locks use `expo-screen-orientation`, while web follows the device/browser viewport.
 - Treat the web export as a static browser target, not an installable/offline PWA until a manifest and service-worker behavior are implemented and verified.
 
 ## Product

@@ -1,3 +1,5 @@
+import type { StudioTheme } from './colors';
+
 export type SynthParams = {
   osc1Wave: number;
   osc2Wave: number;
@@ -142,11 +144,13 @@ export type ProjectBundle = {
   };
   midiCcMap: Record<string, string>;
   uiConfig: {
-    theme: string;
+    theme: StudioTheme;
     scanlines: boolean;
     highGlow: boolean;
     paneOrder: string[];
     collapsedPanes: string[];
+    workspaceLayouts: Record<string, RackLayout>;
+    savedLayouts: SavedStudioLayout[];
   };
 };
 
@@ -165,6 +169,14 @@ export type RackLayout = {
   halfWidth: string[];
 };
 
+export type SavedStudioLayout = {
+  id: string;
+  name: string;
+  workspaceLayouts: Record<string, RackLayout>;
+  theme: StudioTheme;
+  updatedAt: number;
+};
+
 export type StudioState = {
   activePatch: Omit<SavedPatch, 'updatedAt' | 'category'>;
   userPatches: SavedPatch[];
@@ -179,6 +191,7 @@ export type StudioState = {
   arpRate: string;
   arpQuantize: string;
   arpLatch: boolean;
+  bendRange: number;
   loopzSync: boolean;
   busMode: ProjectBundle['pedalboard']['busMode'];
   trimGain: number;
@@ -191,7 +204,57 @@ export type StudioState = {
   projectName: string;
   savedProjects: StoredProject[];
   workspaceLayouts: Record<string, RackLayout>;
+  savedLayouts: SavedStudioLayout[];
 };
+
+export function normalizeWorkspaceLayouts(
+  input: unknown,
+  fallback: Record<string, RackLayout> = {},
+): Record<string, RackLayout> {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return fallback;
+  const layouts: Record<string, RackLayout> = {};
+  for (const [workspaceId, value] of Object.entries(input)) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) continue;
+    const candidate = value as Partial<RackLayout>;
+    const sizes: Record<string, RackPaneSize> = {};
+    if (candidate.sizes && typeof candidate.sizes === 'object') {
+      for (const [paneId, size] of Object.entries(candidate.sizes)) {
+        if (size === 'standard' || size === 'compact' || size === 'tall') sizes[paneId] = size;
+      }
+    }
+    layouts[workspaceId] = {
+      order: Array.isArray(candidate.order) ? candidate.order.filter((id): id is string => typeof id === 'string') : [],
+      collapsed: Array.isArray(candidate.collapsed) ? candidate.collapsed.filter((id): id is string => typeof id === 'string') : [],
+      sizes,
+      halfWidth: Array.isArray(candidate.halfWidth) ? candidate.halfWidth.filter((id): id is string => typeof id === 'string') : [],
+    };
+  }
+  return layouts;
+}
+
+export function normalizeSavedStudioLayouts(input: unknown): SavedStudioLayout[] {
+  if (!Array.isArray(input)) return [];
+  const validThemes: StudioTheme[] = ['neon_noir', 'daylight', 'aurora_slate', 'dw8000_vintage', 'nocturne_brass'];
+  return input.flatMap((value) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return [];
+    const candidate = value as Partial<SavedStudioLayout>;
+    if (
+      typeof candidate.id !== 'string'
+      || typeof candidate.name !== 'string'
+      || !validThemes.includes(candidate.theme as StudioTheme)
+      || !Number.isFinite(candidate.updatedAt)
+    ) return [];
+    const name = candidate.name.trim().slice(0, 32);
+    if (!name) return [];
+    return [{
+      id: candidate.id.slice(0, 80),
+      name,
+      theme: candidate.theme as StudioTheme,
+      updatedAt: Number(candidate.updatedAt),
+      workspaceLayouts: normalizeWorkspaceLayouts(candidate.workspaceLayouts),
+    }];
+  }).slice(0, 30);
+}
 
 export const DEFAULT_PARAMS: SynthParams = {
   osc1Wave: 8,
@@ -305,6 +368,7 @@ export function makeInitialState(): StudioState {
     arpRate: '16n',
     arpQuantize: '1m',
     arpLatch: false,
+    bendRange: 2,
     loopzSync: true,
     busMode: 'SYNTH_ONLY',
     trimGain: 85,
@@ -317,6 +381,7 @@ export function makeInitialState(): StudioState {
     projectName: 'DW8000_HYBRID_SESSION',
     savedProjects: [],
     workspaceLayouts: {},
+    savedLayouts: [],
   };
 }
 
@@ -324,6 +389,7 @@ export function makeProjectBundle(
   state: StudioState,
   projectName = state.projectName,
   loopzLayers: LoopzPortableLayer[] = [],
+  theme: StudioTheme = 'neon_noir',
 ): ProjectBundle {
   return {
     format: 'stompflow-studios-420',
@@ -340,7 +406,7 @@ export function makeProjectBundle(
       bankCode: state.activePatch.bankCode,
       patchName: state.activePatch.name,
       params: { ...state.activePatch.params },
-      bendRange: 2,
+      bendRange: state.bendRange,
     },
     arpeggiator: {
       mode: state.arpMode,
@@ -387,11 +453,13 @@ export function makeProjectBundle(
       cc79: 'ampSustain',
     },
     uiConfig: {
-      theme: 'neon_noir',
+      theme,
       scanlines: true,
       highGlow: true,
       paneOrder: ['perf', 'synth', 'arp', 'seq', 'fx', 'bundle'],
       collapsedPanes: [],
+      workspaceLayouts: state.workspaceLayouts,
+      savedLayouts: state.savedLayouts,
     },
   };
 }
@@ -443,6 +511,7 @@ export function applyProjectBundle(current: StudioState, input: unknown): Studio
   const arpeggiator = isRecord(input.arpeggiator) ? input.arpeggiator : {};
   const pedalboard = isRecord(input.pedalboard) ? input.pedalboard : {};
   const loopzMetadata = isRecord(input.loopzMetadata) ? input.loopzMetadata : {};
+  const uiConfig = isRecord(input.uiConfig) ? input.uiConfig : {};
   const fxChain = isRecord(pedalboard.fxChain) ? pedalboard.fxChain : {};
   const patternTracks = Array.isArray(sequencer.tracks) ? normalizeTracks(sequencer.tracks) : current.tracks;
   const boundedNumber = (value: unknown, fallback: number, min: number, max: number) => {
@@ -468,6 +537,7 @@ export function applyProjectBundle(current: StudioState, input: unknown): Studio
     arpRate: typeof arpeggiator.rate === 'string' ? arpeggiator.rate : current.arpRate,
     arpQuantize: typeof arpeggiator.quantize === 'string' ? arpeggiator.quantize : current.arpQuantize,
     arpLatch: Boolean(arpeggiator.latch),
+    bendRange: boundedNumber(synth.bendRange, current.bendRange, 1, 24),
     loopzSync: arpeggiator.loopzSync !== false,
     busMode: pedalboard.busMode === 'GUITAR_LINE' || pedalboard.busMode === 'HYBRID_MIX' ? pedalboard.busMode : 'SYNTH_ONLY',
     trimGain: boundedNumber(pedalboard.trimGainScalingPct, current.trimGain, 0, 120),
@@ -477,6 +547,12 @@ export function applyProjectBundle(current: StudioState, input: unknown): Studio
     loopzBpm: boundedNumber(loopzMetadata.bpm, current.loopzBpm, 40, 240),
     loopzClickEnabled: typeof loopzMetadata.clickEnabled === 'boolean' ? loopzMetadata.clickEnabled : current.loopzClickEnabled,
     loopzLevel: boundedNumber(loopzMetadata.playbackLevelPct, current.loopzLevel, 0, 100),
+    workspaceLayouts: 'workspaceLayouts' in uiConfig
+      ? normalizeWorkspaceLayouts(uiConfig.workspaceLayouts, current.workspaceLayouts)
+      : current.workspaceLayouts,
+    savedLayouts: 'savedLayouts' in uiConfig
+      ? normalizeSavedStudioLayouts(uiConfig.savedLayouts)
+      : current.savedLayouts,
   };
 }
 

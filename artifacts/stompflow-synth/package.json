@@ -12,6 +12,7 @@
     "serve": "node server/serve.js",
     "test:midi": "node --experimental-strip-types --test lib/midi-protocol.test.mjs",
     "test:audio": "node --experimental-strip-types --test lib/pedalboard-graph.test.mjs lib/pedalboard-project.test.mjs",
+    "test:studio": "node --experimental-strip-types --test lib/studio-appearance.test.mjs",
     "test:loopz": "node --experimental-strip-types --test lib/loopz-project.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
@@ -67,6 +68,7 @@
     "expo-dev-client": "~58.0.23",
     "expo-document-picker": "~58.0.5",
     "expo-file-system": "58.0.18",
+    "expo-screen-orientation": "~58.0.4",
     "expo-sharing": "~58.0.24",
     "fflate": "0.8.2",
     "react-native-audio-api": "1.0.2",

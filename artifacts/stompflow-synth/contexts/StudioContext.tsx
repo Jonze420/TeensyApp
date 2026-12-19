@@ -17,6 +17,8 @@ import {
   type StudioState,
   type StoredProject,
 } from '@/constants/studio';
+import { isStudioTheme, type StudioTheme } from '@/constants/colors';
+import { useStudioAppearance } from '@/contexts/StudioAppearanceContext';
 
 const STORAGE_KEY = 'stompflow-mobile-state-v1';
 
@@ -42,6 +44,14 @@ function normalizeWorkspaceLayouts(input: unknown): StudioState['workspaceLayout
   return layouts;
 }
 
+function themeFromProject(input: unknown): StudioTheme | null {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
+  const uiConfig = (input as { uiConfig?: unknown }).uiConfig;
+  if (typeof uiConfig !== 'object' || uiConfig === null || Array.isArray(uiConfig)) return null;
+  const theme = (uiConfig as { theme?: unknown }).theme;
+  return isStudioTheme(theme) ? theme : null;
+}
+
 type StudioContextValue = {
   state: StudioState;
   isHydrated: boolean;
@@ -64,6 +74,7 @@ type StudioContextValue = {
 const StudioContext = createContext<StudioContextValue | null>(null);
 
 export function StudioProvider({ children }: { children: React.ReactNode }) {
+  const { theme, setTheme } = useStudioAppearance();
   const [state, setState] = useState<StudioState>(() => makeInitialState());
   const [isHydrated, setIsHydrated] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -204,7 +215,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       id: `project-${Date.now()}`,
       projectName,
       updatedAt: Date.now(),
-      bundle: makeProjectBundle(state, projectName),
+      bundle: makeProjectBundle(state, projectName, [], theme),
     };
     setState((current) => ({
       ...current,
@@ -212,11 +223,13 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       savedProjects: [saved, ...current.savedProjects],
     }));
     return saved;
-  }, [state]);
+  }, [state, theme]);
 
   const loadProject = useCallback((project: StoredProject) => {
     setState((current) => applyProjectBundle(current, project.bundle));
-  }, []);
+    const importedTheme = themeFromProject(project.bundle);
+    if (importedTheme) setTheme(importedTheme);
+  }, [setTheme]);
 
   const deleteProject = useCallback((id: string) => {
     setState((current) => ({ ...current, savedProjects: current.savedProjects.filter((project) => project.id !== id) }));
@@ -226,13 +239,15 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     const parsed: unknown = JSON.parse(json);
     if (typeof parsed === 'object' && parsed !== null && 'format' in parsed) {
       setState((current) => applyProjectBundle(current, parsed));
+      const importedTheme = themeFromProject(parsed);
+      if (importedTheme) setTheme(importedTheme);
       return { kind: 'project' as const, count: 1 };
     }
     const patches = parsePatchBackup(parsed);
     if (patches.length === 0) throw new Error('No valid StompFlow patches were found in this file.');
     setState((current) => ({ ...current, userPatches: [...patches, ...current.userPatches] }));
     return { kind: 'patches' as const, count: patches.length };
-  }, []);
+  }, [setTheme]);
 
   const value = useMemo(() => ({
     state,
