@@ -51,3 +51,11 @@ For each future skill used, generated, or downloaded:
 - **make-ui-responsive-across-devices** — source: workspace custom skill; checked phone and desktop layouts.
 - **meet-an-accessibility-baseline** — source: workspace custom skill; retained focus-visible controls, control names, and keyboard operation.
 - **workflows** — source: Replit-provided `.local/skills/workflows`; restarted and verified the managed mockup preview server.
+
+## iOS interface refinement · 2026-12-19
+
+- **design** — source: Replit-provided `.local/skills/design`; scoped the actual Expo app refinement rather than changing the reference mockup.
+- **expo** — source: Replit-provided `.local/skills/expo`; applied React Native and iOS safe-area constraints. Archived the design/aesthetics and React Native pitfalls references under `.skills/expo/references/`.
+- **mobile-ui** — source: Replit-provided `.local/skills/mobile-ui`; preserved touch-first performance controls and compact native menus. Archived the sheet reference under `.skills/mobile-ui/references/`.
+- **make-ui-responsive-across-devices** — source: workspace custom skill; checked narrow iPhone portrait and landscape layouts.
+- **meet-an-accessibility-baseline** — source: workspace custom skill; retained accessible menu labels and readable touch controls.

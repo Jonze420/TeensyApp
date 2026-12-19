@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { PanResponder, StyleSheet, Text, View } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 
-const TRACK_HEIGHT = 138;
+const TRACK_HEIGHT = 116;
 const THUMB_HEIGHT = 24;
 const TRACK_INSET = 5;
 
@@ -91,7 +91,7 @@ export function PerformanceWheel({
 }
 
 const styles = StyleSheet.create({
-  wheelColumn: { alignItems: 'center', gap: 6, width: 58 },
+  wheelColumn: { alignItems: 'center', gap: 5, width: 52 },
   track: { width: 48, height: TRACK_HEIGHT, borderWidth: 1, borderRadius: 12, overflow: 'hidden', position: 'relative' },
   centerLine: { position: 'absolute', top: '50%', left: 0, right: 0, height: 1 },
   modFill: { position: 'absolute', left: 0, right: 0, bottom: 0 },

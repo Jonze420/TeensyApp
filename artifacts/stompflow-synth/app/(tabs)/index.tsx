@@ -95,7 +95,7 @@ export default function InstrumentScreen() {
   const midi = useMidi();
   const colors = useColors();
   const [octave, setOctave] = useState(0);
-  const [voicePickerOpen, setVoicePickerOpen] = useState(true);
+  const [voicePickerOpen, setVoicePickerOpen] = useState(false);
   const [pitchWheelValue, setPitchWheelValue] = useState(0.5);
   const [modWheelValue, setModWheelValue] = useState(0);
   const [wheelMenu, setWheelMenu] = useState<'pitch' | 'modulation' | null>(null);
@@ -474,7 +474,10 @@ export default function InstrumentScreen() {
                 disabled={octave <= -2}
                 onPress={() => setOctave((value) => Math.max(-2, value - 1))}
                 style={[styles.octaveButton, { borderColor: colors.border, opacity: octave <= -2 ? 0.4 : 1 }]}
-              ><Text style={[styles.octaveText, { color: colors.foreground }]}>−</Text></Pressable>
+                testID="keyboard-octave-down"
+              >
+                <Text style={[styles.octaveText, { color: colors.foreground }]}>−</Text>
+              </Pressable>
               <Text style={[styles.octaveLabel, { color: colors.secondary }]}>C{4 + octave}</Text>
               <Pressable
                 accessibilityRole="button"
@@ -482,7 +485,10 @@ export default function InstrumentScreen() {
                 disabled={octave >= 2}
                 onPress={() => setOctave((value) => Math.min(2, value + 1))}
                 style={[styles.octaveButton, { borderColor: colors.border, opacity: octave >= 2 ? 0.4 : 1 }]}
-              ><Text style={[styles.octaveText, { color: colors.foreground }]}>+</Text></Pressable>
+                testID="keyboard-octave-up"
+              >
+                <Text style={[styles.octaveText, { color: colors.foreground }]}>+</Text>
+              </Pressable>
             </View>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -593,7 +599,7 @@ export default function InstrumentScreen() {
     <StudioScreen
       eyebrow="STOMPFLOW STUDIOS / DW-8000"
       title="Synth"
-      subtitle="Play, shape, and save a DW-8000-inspired patch for your StompFlow sessions."
+      subtitle="DW-8000 voice engine · touch play"
     >
       <RackWorkspace workspaceId="synth" panes={rackPanes} />
     </StudioScreen>
@@ -670,14 +676,14 @@ const styles = StyleSheet.create({
   patchIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   bankCode: { fontFamily: 'Inter_700Bold', fontSize: 15, letterSpacing: 1.5 },
   patchName: { flex: 1, fontFamily: 'Inter_700Bold', fontSize: 17 },
-  voiceSelector: { minHeight: 54, borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, marginTop: 13, marginBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  voiceSelector: { minHeight: 50, borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, marginTop: 9, marginBottom: 7, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   voiceSelectorCopy: { flex: 1, gap: 4 },
   voiceSelectorLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 0.8 },
   voiceSelectorHint: { fontFamily: 'Inter_500Medium', fontSize: 12 },
   voiceMenu: { borderWidth: 1, borderRadius: 10, padding: 8, gap: 7, marginBottom: 8 },
   voiceOptionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 7 },
-  voiceSelectButton: { minHeight: 54, flex: 1, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
-  voiceAuditionButton: { width: 48, minHeight: 54, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  voiceSelectButton: { minHeight: 48, flex: 1, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
+  voiceAuditionButton: { width: 48, minHeight: 48, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   voiceOptionCopy: { flex: 1, gap: 4 },
   patchChipCode: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1 },
   patchChipName: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
@@ -692,8 +698,8 @@ const styles = StyleSheet.create({
   keyLabel: { fontFamily: 'Inter_700Bold', fontSize: 11 },
   audioNote: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16 },
   wheelsPanel: { borderWidth: 1, borderRadius: 10, padding: 10, marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
-  wheelPair: { flexDirection: 'row', gap: 9 },
-  wheelSettings: { flex: 1, minWidth: 175, gap: 6 },
+  wheelPair: { flexDirection: 'row', gap: 7 },
+  wheelSettings: { flex: 1, minWidth: 165, gap: 6 },
   wheelSettingsTitle: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.9, marginTop: 1 },
   wheelTargetButton: { minHeight: 36, borderWidth: 1, borderRadius: 7, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   wheelTargetLabel: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.35 },
