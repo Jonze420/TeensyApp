@@ -43,3 +43,28 @@ const contents = serializeLoopzBundle(bundle);
 - `pnpm --filter @workspace/stompflow-synth run export:web` passed; generated the static PWA bundle in the excluded `builds/` folder (10.57 MB).
 - Restarted the Expo preview and verified portrait and landscape layouts after the requested 15-second bundle wait. The app loaded on both sizes with no application errors in the browser console.
 - Native MIDI transport and audio behavior still require the user's custom Expo development builds and connected hardware for device verification. No EAS build or store submission was started.
+
+## Canvas design update · 2026-12-19
+
+- Updated the selected `SynthStudioRefined` frame in place to match the current Expo build's permanent transport row, compact Input / Output / Save / Load menus, and Options-based quick navigation. Removed the redundant bottom navigation from the prototype.
+- Grouped the pitch wheel, modulation wheel, bend-range selector, and touch keyboard into one Performance Deck. Added compact / standard / large sizing, detach / dock controls, and pointer/keyboard movement while detached.
+- Replaced the stale three-item picker with all 16 factory voices from `FACTORY_PATCHES`; each selection changes its name, code, category, and illustrative waveform. The full 23-parameter matrix remains grouped by synth section.
+- Kept MIDI and LOOPZ capture status explicitly preview-only in the canvas; device access and audio capture stay in the native/web app, not this visual prototype.
+
+Representative panel state:
+
+```tsx
+<section
+  className={`sf-panel sf-performance-panel deck-${performanceDeckSize}`}
+  style={{ order: rackOrder.indexOf("Performance Deck") }}
+>
+  <input
+    type="range"
+    value={wheel.value}
+    onChange={(event) => wheel.setValue(Number(event.target.value))}
+  />
+  <div className="sf-performance-keys">…</div>
+</section>
+```
+
+- Verification: mockup package typecheck passed; Vite restarted; route returned HTTP 200; phone (450 × 910) and desktop (1024 × 768) previews rendered after the required 15-second wait.
