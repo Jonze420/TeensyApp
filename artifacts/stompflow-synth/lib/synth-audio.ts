@@ -1,8 +1,9 @@
-import type { FxState, SynthParams } from '@/constants/studio';
+import type { FxState, SynthParams, WheelAssignments } from '@/constants/studio';
 import { Platform } from 'react-native';
 import {
   createSynthVoice,
   releaseSynthVoice,
+  setSynthVoicePerformanceControls,
   type PedalboardSettings,
   type SynthVoice,
 } from '@/lib/pedalboard-graph';
@@ -34,6 +35,12 @@ const listeners = new Set<(state: AudioEngineSnapshot) => void>();
 const noteRequests = new Map<number, number>();
 const voices = new Map<number, { voice: SynthVoice; release: number }>();
 const MAX_POLYPHONY = 8;
+let performanceWheels = {
+  pitchValue: 0.5,
+  modulationValue: 0,
+  bendRange: 2,
+  assignments: { pitch: 'pitch_bend', modulation: 'lfo_pitch' } as WheelAssignments,
+};
 let runtime: AudioRuntime | null = null;
 let runtimePromise: Promise<AudioRuntime> | null = null;
 const loopSources: Array<{ source: AudioBufferSourceNodeLike; gain: GainNodeLike }> = [];
@@ -102,6 +109,28 @@ export function getAudioEngineSnapshot(): AudioEngineSnapshot {
   return snapshot;
 }
 
+export function getAudioOutputMeter() {
+  return runtime?.readOutputMeter() ?? null;
+}
+
+export function setPerformanceWheels(next: {
+  pitchValue: number;
+  modulationValue: number;
+  bendRange: number;
+  assignments: WheelAssignments;
+}) {
+  performanceWheels = {
+    pitchValue: Math.min(1, Math.max(0, next.pitchValue)),
+    modulationValue: Math.min(1, Math.max(0, next.modulationValue)),
+    bendRange: Math.min(24, Math.max(1, next.bendRange)),
+    assignments: { ...next.assignments },
+  };
+  if (!runtime) return;
+  for (const active of voices.values()) {
+    setSynthVoicePerformanceControls(runtime.context, active.voice, performanceWheels);
+  }
+}
+
 export function configurePedalboard(settings: {
   fx: FxState;
   busMode: 'SYNTH_ONLY' | 'GUITAR_LINE' | 'HYBRID_MIX';
@@ -141,6 +170,7 @@ export function startSynthNote(midi: number, params: SynthParams, velocity = 0.8
         stopSynthNote(oldestMidi);
       }
       const voice = createSynthVoice(audioRuntime.context, audioRuntime.synthInput, midi, params, velocity);
+      setSynthVoicePerformanceControls(audioRuntime.context, voice, performanceWheels);
       voices.set(midi, { voice, release: params.ampRelease });
     })
     .catch(() => {

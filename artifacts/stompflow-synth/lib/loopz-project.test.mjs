@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
-import { applyProjectBundle, makeInitialState, makeProjectBundle } from '../constants/studio.ts';
+import { applyProjectBundle, editPatternStep, makeInitialState, makeProjectBundle } from '../constants/studio.ts';
 import {
   decodeBase64Bytes,
   decodeMonoPcmWav,
   encodeBytesBase64,
   encodeMonoPcmWav,
+  createLoopzBundle,
   loopDurationSeconds,
+  parseLoopzBundle,
   processLoopLayerSamples,
+  renderLoopzMix,
   resampleMono,
+  serializeLoopzBundle,
   validatePortableLayers,
 } from './loopz-project.ts';
 import { convertLoopzPresetArchive } from './loopz-preset.ts';
@@ -28,9 +32,75 @@ test('base64 conversion round trips bytes without browser-specific globals', () 
   assert.deepEqual(decodeBase64Bytes(encodeBytesBase64(bytes)), bytes);
 });
 
+test('portable LOOPZ packs preserve real PCM audio and clock settings', () => {
+  const samples = new Float32Array(64).fill(0.2);
+  const metadata = {
+    id: 'layer-1',
+    name: 'Kick',
+    durationMs: Math.round(samples.length / 22_050 * 1000),
+    sampleRate: 22_050,
+    offsetPct: 25,
+    volumePct: 80,
+    muted: false,
+    filterHz: 20_000,
+    distortionPct: 0,
+    fadeInPct: 0,
+    fadePct: 0,
+    createdAt: 1,
+    audioBase64: encodeBytesBase64(encodeMonoPcmWav(samples, 22_050)),
+  };
+  const bundle = createLoopzBundle({
+    name: 'Studio Take',
+    bpm: 118,
+    bars: 2,
+    clickEnabled: true,
+    layers: [metadata],
+  });
+  const serialized = serializeLoopzBundle(bundle);
+  const restored = parseLoopzBundle(JSON.parse(serialized));
+  assert.equal(restored.name, 'Studio Take');
+  assert.equal(restored.bpm, 118);
+  assert.equal(restored.bars, 2);
+  assert.equal(restored.clickEnabled, true);
+  const restoredSamples = decodeMonoPcmWav(decodeBase64Bytes(restored.layers[0].audioBase64)).samples;
+  assert.equal(restoredSamples.length, samples.length);
+  assert.ok(restoredSamples.every((sample, index) => Math.abs(sample - samples[index]) <= 1 / 32_768));
+  assert.throws(() => parseLoopzBundle({ ...bundle, version: 2 }), /not a supported/);
+});
+
+test('LOOPZ mix renderer applies layer levels, offsets, and mute state', () => {
+  const source = new Float32Array(128).fill(0.2);
+  const base = {
+    durationMs: 6,
+    sampleRate: 22_050,
+    volumePct: 100,
+    muted: false,
+    filterHz: 20_000,
+    distortionPct: 0,
+    fadeInPct: 0,
+    fadePct: 0,
+    createdAt: 0,
+    samples: source,
+  };
+  const mixed = renderLoopzMix([
+    { ...base, id: 'a', name: 'A', offsetPct: 0 },
+    { ...base, id: 'b', name: 'B', offsetPct: 0, volumePct: 50 },
+    { ...base, id: 'c', name: 'Muted', offsetPct: 0, muted: true },
+  ], 128 / 22_050);
+  assert.equal(mixed.length, 128);
+  assert.ok(mixed[80] > 0.25 && mixed[80] < 0.32);
+});
+
 test('loop duration uses four beats per bar and validates range', () => {
   assert.equal(loopDurationSeconds(120, 2), 4);
   assert.throws(() => loopDurationSeconds(20, 2), /40 and 240/);
+});
+
+test('sequencer edit modes toggle gates, accents, and slides independently', () => {
+  const step = { on: false, note: 'C3', velocity: 90, accent: false, slide: false, probability: 75 };
+  assert.deepEqual(editPatternStep(step, 'accent'), { ...step, on: true, accent: true });
+  assert.deepEqual(editPatternStep(step, 'slide'), { ...step, on: true, slide: true });
+  assert.deepEqual(editPatternStep({ ...step, on: true }, 'gate'), { ...step, on: false });
 });
 
 test('resampling pads silence when the exact requested loop length is longer', () => {
@@ -132,4 +202,26 @@ test('LOOPZ preset ZIP conversion downmixes stereo WAV and preserves the session
   const reopened = applyProjectBundle(makeInitialState(), JSON.parse(serialized));
   assert.equal(reopened.loopzBpm, 120);
   assert.equal(reopened.loopzClickEnabled, true);
+});
+
+test('.420 round trip preserves theme, named layouts, and wheel assignments', () => {
+  const source = makeInitialState();
+  source.bendRange = 12;
+  source.wheelAssignments = { pitch: 'filter_cutoff', modulation: 'resonance' };
+  source.workspaceLayouts = {
+    synth: { order: ['performance', 'synthesis'], collapsed: ['arpeggiator'], sizes: { synthesis: 'tall' }, halfWidth: [] },
+  };
+  source.savedLayouts = [{
+    id: 'layout-live',
+    name: 'Live Jam',
+    theme: 'aurora_slate',
+    updatedAt: 10,
+    workspaceLayouts: source.workspaceLayouts,
+  }];
+  const bundle = makeProjectBundle(source, 'Wheels and layout', [], 'aurora_slate');
+  const reopened = applyProjectBundle(makeInitialState(), JSON.parse(JSON.stringify(bundle)));
+  assert.equal(reopened.bendRange, 12);
+  assert.deepEqual(reopened.wheelAssignments, source.wheelAssignments);
+  assert.deepEqual(reopened.workspaceLayouts, source.workspaceLayouts);
+  assert.deepEqual(reopened.savedLayouts, source.savedLayouts);
 });

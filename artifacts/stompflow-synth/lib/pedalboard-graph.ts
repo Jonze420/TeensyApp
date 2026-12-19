@@ -1,4 +1,4 @@
-import type { FxState } from '@/constants/studio';
+import type { FxState, WheelAssignments } from '@/constants/studio';
 
 export type PedalboardSettings = {
   fx: FxState;
@@ -19,6 +19,17 @@ export interface AudioNodeLike {
   connect(destination: AudioNodeLike | AudioParamLike): unknown;
   disconnect(): void;
 }
+
+export interface AnalyserNodeLike extends AudioNodeLike {
+  fftSize: number;
+  getFloatTimeDomainData(samples: Float32Array): void;
+}
+
+export type AudioMeterFrame = {
+  samples: number[];
+  peak: number;
+  rms: number;
+};
 
 export interface GainNodeLike extends AudioNodeLike {
   gain: AudioParamLike;
@@ -82,6 +93,7 @@ export interface AudioContextLike {
   createBiquadFilter(): BiquadFilterNodeLike;
   createBuffer(numberOfChannels: number, length: number, sampleRate: number): AudioBufferLike;
   createBufferSource(): AudioBufferSourceNodeLike;
+  createAnalyser?(options?: { fftSize?: number; smoothingTimeConstant?: number }): AnalyserNodeLike;
   createPeriodicWave?(
     real: Float32Array,
     imag: Float32Array,
@@ -123,8 +135,17 @@ export interface SynthParamsLike {
 
 export type SynthVoice = {
   oscillators: OscillatorNodeLike[];
+  oscillatorBaseFrequencies: number[];
   noiseSources: AudioBufferSourceNodeLike[];
   modulators: OscillatorNodeLike[];
+  pitchModGains: GainNodeLike[];
+  filterModGain: GainNodeLike | null;
+  wheelFilter: BiquadFilterNodeLike;
+  basePitchDepth: number;
+  baseFilterDepth: number;
+  baseDelayMix: number;
+  delayDryGain: GainNodeLike | null;
+  delayWetGain: GainNodeLike | null;
   envelope: GainNodeLike;
   filter: BiquadFilterNodeLike;
   baseCutoff: number;
@@ -240,6 +261,7 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
 
   const master = context.createGain();
   const limiter = context.createWaveShaper();
+  const analyser = context.createAnalyser?.({ fftSize: 256, smoothingTimeConstant: 0.5 }) ?? null;
 
   synthInput.gain.value = 1;
   micInput.gain.value = 0;
@@ -284,7 +306,12 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
   reverbWet.connect(reverbOutput);
   reverbOutput.connect(master);
   master.connect(limiter);
-  limiter.connect(context.destination);
+  if (analyser) {
+    limiter.connect(analyser);
+    analyser.connect(context.destination);
+  } else {
+    limiter.connect(context.destination);
+  }
 
   const stageInputs = [trim, overdriveInput, chorusInput, reverbInput, master, limiter];
   const stageOutputs = [trim, overdriveOutput, chorusOutput, reverbOutput, master, limiter];
@@ -350,6 +377,19 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
       master,
       limiter,
     },
+    readOutputMeter(): AudioMeterFrame | null {
+      if (!analyser) return null;
+      const raw = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(raw);
+      const peak = raw.reduce((maximum, sample) => Math.max(maximum, Math.abs(sample)), 0);
+      const rms = Math.sqrt(raw.reduce((sum, sample) => sum + sample * sample, 0) / Math.max(1, raw.length));
+      const sampleCount = 96;
+      const samples = Array.from({ length: sampleCount }, (_, index) => {
+        const sourceIndex = Math.floor(index * raw.length / sampleCount);
+        return raw[sourceIndex] ?? 0;
+      });
+      return { samples, peak, rms };
+    },
     configure,
     setMicrophoneMonitoring(enabled: boolean) {
       monitoring = enabled;
@@ -364,7 +404,7 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
         chorusDelayRight, chorusPanLeft, chorusPanRight, chorusModulator,
         chorusDepthLeft, chorusDepthRight, chorusOutput,
         reverbInput, reverbDry, reverbWet, reverbConvolver, reverbOutput,
-        master, limiter,
+        master, limiter, ...(analyser ? [analyser] : []),
       ]) {
         try { node.disconnect(); } catch { /* The platform may already have disconnected it. */ }
       }
@@ -381,13 +421,18 @@ export function createSynthVoice(
 ): SynthVoice {
   const now = context.currentTime;
   const filter = context.createBiquadFilter();
+  const wheelFilter = context.createBiquadFilter();
   const envelope = context.createGain();
   const baseCutoff = clamp(params.cutoff, 80, 16_000);
   filter.type = 'lowpass';
   filter.frequency.value = baseCutoff;
   filter.Q.value = clamp(params.resonance, 0.1, 20);
+  wheelFilter.type = 'lowpass';
+  wheelFilter.frequency.value = 16_000;
+  wheelFilter.Q.value = 0.1;
   envelope.gain.value = 0.0001;
-  filter.connect(envelope);
+  filter.connect(wheelFilter);
+  wheelFilter.connect(envelope);
 
   const frequency = 440 * Math.pow(2, (midi - 69) / 12);
   const secondFrequency = frequency * Math.pow(2, params.osc2Interval / 12) * Math.pow(2, params.osc2Detune / 1200);
@@ -405,6 +450,7 @@ export function createSynthVoice(
     oscillator.start();
     return oscillator;
   });
+  const oscillatorBaseFrequencies = [frequency, secondFrequency];
 
   const noiseSources: AudioBufferSourceNodeLike[] = [];
   const noiseDb = clamp(params.noiseLevel, -60, -6);
@@ -424,39 +470,44 @@ export function createSynthVoice(
   }
 
   const modulators: OscillatorNodeLike[] = [];
+  const pitchModGains: GainNodeLike[] = [];
+  let filterModGain: GainNodeLike | null = null;
   const lfoFrequency = clamp(params.mgFreq, 0, 20);
   const pitchDepth = clamp(params.mgPitchDepth, 0, 100);
   const filterDepth = clamp(params.mgFilterDepth, 0, 4_000);
-  if (lfoFrequency > 0 && (pitchDepth > 0 || filterDepth > 0)) {
+  if (lfoFrequency > 0) {
     const lfo = context.createOscillator();
-    const filterModGain = context.createGain();
+    filterModGain = context.createGain();
     lfo.type = 'sine';
     lfo.frequency.value = lfoFrequency;
-    for (const oscillator of oscillators) {
-      const baseFrequency = oscillator.frequency.value;
+    for (const [index, oscillator] of oscillators.entries()) {
+      const baseFrequency = oscillatorBaseFrequencies[index];
       const depth = context.createGain();
       depth.gain.value = baseFrequency * pitchDepth / 1_200;
       lfo.connect(depth);
       depth.connect(oscillator.frequency);
+      pitchModGains.push(depth);
     }
-    if (filterDepth > 0) {
-      filterModGain.gain.value = filterDepth;
-      lfo.connect(filterModGain);
-      filterModGain.connect(filter.frequency);
-    }
+    filterModGain.gain.value = filterDepth;
+    lfo.connect(filterModGain);
+    filterModGain.connect(filter.frequency);
     lfo.start();
     modulators.push(lfo);
   }
 
   const delayNodes: AudioNodeLike[] = [];
   let delayFeedback: GainNodeLike | null = null;
+  let delayDryGain: GainNodeLike | null = null;
+  let delayWetGain: GainNodeLike | null = null;
   const delayTimeSeconds = clamp(params.delayTime, 0, 1.2);
   const delayFeedbackLevel = clamp(params.delayFeedback, 0, 0.8);
   const delayMix = clamp(params.delayMix, 0, 1);
-  if (delayMix > 0.005 && delayTimeSeconds > 0.005) {
+  if (delayTimeSeconds > 0.005) {
     const dry = context.createGain();
     const delay = context.createDelay(1.5);
     const wet = context.createGain();
+    delayDryGain = dry;
+    delayWetGain = wet;
     delayFeedback = context.createGain();
     dry.gain.value = 1 - delayMix;
     delay.delayTime.value = delayTimeSeconds;
@@ -500,8 +551,17 @@ export function createSynthVoice(
   }
   return {
     oscillators,
+    oscillatorBaseFrequencies,
     noiseSources,
     modulators,
+    pitchModGains,
+    filterModGain,
+    wheelFilter,
+    basePitchDepth: pitchDepth,
+    baseFilterDepth: filterDepth,
+    baseDelayMix: delayMix,
+    delayDryGain,
+    delayWetGain,
     envelope,
     filter,
     baseCutoff,
@@ -520,6 +580,63 @@ export function createSynthVoice(
     delayFeedbackLevel,
     delayTimeSeconds,
   };
+}
+
+export type PerformanceWheelState = {
+  pitchValue: number;
+  modulationValue: number;
+  bendRange: number;
+  assignments: WheelAssignments;
+};
+
+export function setSynthVoicePerformanceControls(
+  context: AudioContextLike,
+  voice: SynthVoice,
+  controls: PerformanceWheelState,
+): void {
+  const pitchValue = clamp(controls.pitchValue, 0, 1);
+  const modulationValue = clamp(controls.modulationValue, 0, 1);
+  const bendRange = clamp(controls.bendRange, 1, 24);
+  const pitchSemitones = (pitchValue - 0.5) * 2 * bendRange;
+  const now = context.currentTime;
+
+  voice.oscillators.forEach((oscillator, index) => {
+    const semitones = controls.assignments.pitch === 'pitch_bend'
+      || (controls.assignments.pitch === 'osc2_tune' && index === 1)
+      ? pitchSemitones
+      : 0;
+    const frequency = voice.oscillatorBaseFrequencies[index] * Math.pow(2, semitones / 12);
+    oscillator.frequency.setValueAtTime?.(frequency, now);
+    if (!oscillator.frequency.setValueAtTime) oscillator.frequency.value = frequency;
+    const pitchDepth = voice.basePitchDepth + (controls.assignments.modulation === 'lfo_pitch' ? modulationValue * 50 : 0);
+    const gain = voice.pitchModGains[index];
+    if (gain) gain.gain.setTargetAtTime?.(voice.oscillatorBaseFrequencies[index] * pitchDepth / 1_200, now, 0.015);
+  });
+
+  const filterDepth = voice.baseFilterDepth + (controls.assignments.modulation === 'lfo_filter' ? modulationValue * 800 : 0);
+  voice.filterModGain?.gain.setTargetAtTime?.(filterDepth, now, 0.015);
+
+  const pitchCutoffFactor = controls.assignments.pitch === 'filter_cutoff'
+    ? Math.pow(2, pitchSemitones / 12)
+    : 1;
+  const modCutoff = controls.assignments.modulation === 'filter_cutoff'
+    ? voice.baseCutoff + (16_000 - voice.baseCutoff) * modulationValue
+    : voice.baseCutoff;
+  const wheelCutoff = clamp(modCutoff * pitchCutoffFactor, 80, 16_000);
+  voice.wheelFilter.frequency.setTargetAtTime?.(wheelCutoff, now, 0.015);
+  voice.wheelFilter.Q.setTargetAtTime?.(
+    controls.assignments.modulation === 'resonance' ? 0.1 + modulationValue * 14.9 : 0.1,
+    now,
+    0.015,
+  );
+
+  if (voice.delayDryGain && voice.delayWetGain) {
+    const delayMix = controls.assignments.modulation === 'delay_mix'
+      ? voice.baseDelayMix + (1 - voice.baseDelayMix) * modulationValue
+      : voice.baseDelayMix;
+    voice.delayDryGain.gain.setTargetAtTime?.(1 - delayMix, now, 0.015);
+    voice.delayWetGain.gain.setTargetAtTime?.(delayMix, now, 0.015);
+  }
 }
 
 export function releaseSynthVoice(context: AudioContextLike, voice: SynthVoice, release: number): void {

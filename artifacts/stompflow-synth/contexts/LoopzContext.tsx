@@ -44,6 +44,7 @@ export type LoopzContextValue = {
   emergencyStop: () => Promise<void>;
   clearLayer: (id: string) => Promise<void>;
   updateLayer: (id: string, patch: Partial<LoopzLayerMetadata>) => void;
+  moveLayer: (id: string, direction: -1 | 1) => void;
   exportPortableLayers: () => Promise<LoopzPortableLayer[]>;
   replacePortableLayers: (value: unknown) => Promise<void>;
 };
@@ -387,6 +388,19 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     }
   }, [durationSeconds, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
+  const moveLayer = useCallback((id: string, direction: -1 | 1) => {
+    const index = layersRef.current.findIndex((layer) => layer.id === id);
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= layersRef.current.length) return;
+    const next = [...layersRef.current];
+    [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+    layersRef.current = next;
+    setLayers(next);
+    void persistMetadata(next).catch((cause) => {
+      setError(cause instanceof Error ? cause.message : 'Could not save LOOPZ layer order.');
+    });
+  }, [persistMetadata]);
+
   const exportPortableLayers = useCallback(async () => {
     const portable: LoopzPortableLayer[] = [];
     let totalBytes = 0;
@@ -506,9 +520,10 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     emergencyStop,
     clearLayer,
     updateLayer,
+    moveLayer,
     exportPortableLayers,
     replacePortableLayers,
-  }), [layers, phase, progress, isHydrated, isBusy, error, durationSeconds, recordLayer, play, stop, emergencyStop, clearLayer, updateLayer, exportPortableLayers, replacePortableLayers]);
+  }), [layers, phase, progress, isHydrated, isBusy, error, durationSeconds, recordLayer, play, stop, emergencyStop, clearLayer, updateLayer, moveLayer, exportPortableLayers, replacePortableLayers]);
 
   return <LoopzContext.Provider value={value}>{children}</LoopzContext.Provider>;
 }

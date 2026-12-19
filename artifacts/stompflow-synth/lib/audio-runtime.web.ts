@@ -92,6 +92,7 @@ export async function createAudioRuntime(settings: PedalboardSettings): Promise<
     context: context as unknown as AudioContextLike,
     synthInput: graph.synthInput,
     loopInput: graph.loopInput,
+    readOutputMeter: graph.readOutputMeter,
     configure(nextSettings) {
       graph.configure(nextSettings);
     },

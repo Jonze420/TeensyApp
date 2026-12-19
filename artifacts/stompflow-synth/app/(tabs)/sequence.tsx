@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ActionButton, StatusMessage, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
 import { DetachablePianoRoll, PianoRollDetachAction } from '@/components/DetachablePianoRoll';
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
-import { FACTORY_PATTERNS, type SequencerTrack } from '@/constants/studio';
+import { editPatternStep, FACTORY_PATTERNS, type SequencerEditMode, type SequencerTrack } from '@/constants/studio';
 import { useStudio } from '@/contexts/StudioContext';
 import { useMidi } from '@/contexts/MidiContext';
 import { useTransport } from '@/contexts/TransportContext';
@@ -15,6 +15,7 @@ export default function SequenceScreen() {
   const colors = useColors();
   const { playing, playhead, externalClockActive, toggle: togglePlayback, reset } = useTransport();
   const [pianoRollDetached, setPianoRollDetached] = useState(false);
+  const [editMode, setEditMode] = useState<SequencerEditMode>('gate');
 
   const patchTrack = (trackIndex: number, change: (track: SequencerTrack) => SequencerTrack) => {
     update({ tracks: state.tracks.map((track, index) => index === trackIndex ? change(track) : track) });
@@ -58,6 +59,23 @@ export default function SequenceScreen() {
             <Stepper label="Tempo" value={state.bpm} min={40} max={240} step={1} suffix=" BPM" onChange={(bpm) => update({ bpm })} testID="sequence-bpm" />
             <Stepper label="Swing" value={state.swing} min={0} max={75} step={1} suffix="%" onChange={(swing) => update({ swing })} testID="sequence-swing" />
           </View>
+          <Text style={[styles.caption, styles.editModeHeading, { color: colors.mutedForeground }]}>STEP EDIT MODE</Text>
+          <View style={styles.editModes}>
+            {([
+              { value: 'gate', label: 'GATE' },
+              { value: 'accent', label: 'ACCENT' },
+              { value: 'slide', label: 'SLIDE' },
+            ] as const).map((mode) => (
+              <ActionButton
+                key={mode.value}
+                label={mode.label}
+                compact
+                secondary={editMode === mode.value}
+                onPress={() => setEditMode(mode.value)}
+                testID={`sequence-edit-mode-${mode.value}`}
+              />
+            ))}
+          </View>
           <Text style={[styles.caption, { color: colors.mutedForeground }]}>16th-note grid · independent track lengths · swing {state.swing}%</Text>
         </>
       ),
@@ -98,15 +116,16 @@ export default function SequenceScreen() {
               {track.steps.slice(0, track.length).map((step, stepIndex) => {
                 const active = step.on;
                 const current = playing && playhead % track.length === stepIndex;
+                const marks = [step.accent ? 'ACCENT' : '', step.slide ? 'SLIDE' : ''].filter(Boolean).join(', ');
                 return (
                   <Pressable
                     key={`${track.id}-${stepIndex}`}
                     accessibilityRole="button"
-                    accessibilityLabel={`${track.name}, step ${stepIndex + 1}, ${active ? 'on' : 'off'}`}
-                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`${track.name}, step ${stepIndex + 1}, ${active ? 'gate on' : 'gate off'}${marks ? `, ${marks}` : ''}; edit ${editMode}`}
+                    accessibilityState={{ selected: active, checked: editMode === 'accent' ? step.accent : editMode === 'slide' ? step.slide : active }}
                     onPress={() => patchTrack(trackIndex, (item) => ({
                       ...item,
-                      steps: item.steps.map((entry, index) => index === stepIndex ? { ...entry, on: !entry.on } : entry),
+                      steps: item.steps.map((entry, index) => index === stepIndex ? editPatternStep(entry, editMode) : entry),
                     }))}
                     style={[
                       styles.step,
@@ -118,7 +137,8 @@ export default function SequenceScreen() {
                     ]}
                     testID={`track-${trackIndex + 1}-step-${stepIndex + 1}`}
                   >
-                    <Text style={[styles.stepLabel, { color: current ? '#07130f' : active ? '#1a0010' : colors.mutedForeground }]}>{String(stepIndex + 1).padStart(2, '0')}</Text>
+                    <Text style={[styles.stepLabel, { color: current ? colors.secondaryForeground : active ? colors.primaryForeground : colors.mutedForeground }]}>{String(stepIndex + 1).padStart(2, '0')}</Text>
+                    {marks ? <Text style={[styles.stepMarks, { color: current ? colors.secondaryForeground : active ? colors.primaryForeground : colors.secondary }]}>{step.accent ? 'A' : ''}{step.slide ? 'S' : ''}</Text> : null}
                   </Pressable>
                 );
               })}
@@ -157,8 +177,11 @@ const styles = StyleSheet.create({
   transport: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 14 },
   controls: { flexDirection: 'row', gap: 12, flexWrap: 'wrap', marginTop: 10 },
   trackControls: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginTop: 8, marginBottom: 10 },
+  editModeHeading: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.8 },
+  editModes: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 5 },
   steps: { flexDirection: 'row', gap: 5, paddingVertical: 5 },
-  step: { width: 30, height: 36, borderRadius: 7, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  step: { width: 36, height: 44, borderRadius: 7, borderWidth: 1, alignItems: 'center', justifyContent: 'center', gap: 1 },
   stepLabel: { fontFamily: 'Inter_700Bold', fontSize: 9 },
+  stepMarks: { fontFamily: 'Inter_700Bold', fontSize: 7, letterSpacing: 0.5 },
   caption: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 18, marginTop: 9 },
 });

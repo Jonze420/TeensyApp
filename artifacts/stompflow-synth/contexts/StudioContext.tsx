@@ -8,11 +8,13 @@ import {
   FACTORY_PATTERNS,
   makeInitialState,
   makeProjectBundle,
+  normalizeSavedStudioLayouts,
+  normalizeWorkspaceLayouts,
+  normalizeWheelAssignments,
   parsePatchBackup,
   type SavedPatch,
   type SavedPattern,
-  type RackLayout,
-  type RackPaneSize,
+  type SavedStudioLayout,
   type SynthParams,
   type StudioState,
   type StoredProject,
@@ -21,28 +23,6 @@ import { isStudioTheme, type StudioTheme } from '@/constants/colors';
 import { useStudioAppearance } from '@/contexts/StudioAppearanceContext';
 
 const STORAGE_KEY = 'stompflow-mobile-state-v1';
-
-function normalizeWorkspaceLayouts(input: unknown): StudioState['workspaceLayouts'] {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) return {};
-  const layouts: StudioState['workspaceLayouts'] = {};
-  for (const [workspaceId, value] of Object.entries(input)) {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) continue;
-    const candidate = value as Partial<RackLayout>;
-    const sizes: Record<string, RackPaneSize> = {};
-    if (candidate.sizes && typeof candidate.sizes === 'object') {
-      for (const [paneId, size] of Object.entries(candidate.sizes)) {
-        if (size === 'standard' || size === 'compact' || size === 'tall') sizes[paneId] = size;
-      }
-    }
-    layouts[workspaceId] = {
-      order: Array.isArray(candidate.order) ? candidate.order.filter((id): id is string => typeof id === 'string') : [],
-      collapsed: Array.isArray(candidate.collapsed) ? candidate.collapsed.filter((id): id is string => typeof id === 'string') : [],
-      sizes,
-      halfWidth: Array.isArray(candidate.halfWidth) ? candidate.halfWidth.filter((id): id is string => typeof id === 'string') : [],
-    };
-  }
-  return layouts;
-}
 
 function themeFromProject(input: unknown): StudioTheme | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
@@ -66,6 +46,9 @@ type StudioContextValue = {
   saveProject: (name?: string) => StoredProject;
   loadProject: (project: StoredProject) => void;
   deleteProject: (id: string) => void;
+  saveStudioLayout: (name: string) => SavedStudioLayout;
+  loadStudioLayout: (id: string) => void;
+  deleteStudioLayout: (id: string) => void;
   importText: (json: string) => { kind: 'project' | 'patches'; count: number };
   factoryPatches: SavedPatch[];
   factoryPatterns: SavedPattern[];
@@ -102,7 +85,10 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
               userPatches: Array.isArray(saved.userPatches) ? saved.userPatches : [],
               userPatterns: Array.isArray(saved.userPatterns) ? saved.userPatterns : [],
               savedProjects: Array.isArray(saved.savedProjects) ? saved.savedProjects : [],
+              bendRange: Number.isFinite(saved.bendRange) ? Math.min(24, Math.max(1, Number(saved.bendRange))) : defaults.bendRange,
+              wheelAssignments: normalizeWheelAssignments(saved.wheelAssignments, defaults.wheelAssignments),
               workspaceLayouts: normalizeWorkspaceLayouts(saved.workspaceLayouts),
+              savedLayouts: normalizeSavedStudioLayouts(saved.savedLayouts),
             });
           }
         }
@@ -235,6 +221,38 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     setState((current) => ({ ...current, savedProjects: current.savedProjects.filter((project) => project.id !== id) }));
   }, []);
 
+  const saveStudioLayout = useCallback((name: string) => {
+    const trimmed = name.trim().slice(0, 32);
+    if (!trimmed) throw new Error('Enter a name for this studio layout.');
+    const existing = state.savedLayouts.find((layout) => layout.name.toLowerCase() === trimmed.toLowerCase());
+    const saved: SavedStudioLayout = {
+      id: existing?.id ?? `layout-${Date.now()}`,
+      name: trimmed,
+      workspaceLayouts: JSON.parse(JSON.stringify(state.workspaceLayouts)) as StudioState['workspaceLayouts'],
+      theme,
+      updatedAt: Date.now(),
+    };
+    setState((current) => ({
+      ...current,
+      savedLayouts: [saved, ...current.savedLayouts.filter((layout) => layout.id !== saved.id)],
+    }));
+    return saved;
+  }, [state.savedLayouts, state.workspaceLayouts, theme]);
+
+  const loadStudioLayout = useCallback((id: string) => {
+    const layout = state.savedLayouts.find((item) => item.id === id);
+    if (!layout) return;
+    setState((current) => ({
+      ...current,
+      workspaceLayouts: normalizeWorkspaceLayouts(layout.workspaceLayouts),
+    }));
+    setTheme(layout.theme);
+  }, [setTheme, state.savedLayouts]);
+
+  const deleteStudioLayout = useCallback((id: string) => {
+    setState((current) => ({ ...current, savedLayouts: current.savedLayouts.filter((layout) => layout.id !== id) }));
+  }, []);
+
   const importText = useCallback((json: string) => {
     const parsed: unknown = JSON.parse(json);
     if (typeof parsed === 'object' && parsed !== null && 'format' in parsed) {
@@ -263,10 +281,13 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     saveProject,
     loadProject,
     deleteProject,
+    saveStudioLayout,
+    loadStudioLayout,
+    deleteStudioLayout,
     importText,
     factoryPatches: FACTORY_PATCHES,
     factoryPatterns: FACTORY_PATTERNS,
-  }), [state, isHydrated, storageError, update, setActivePatchParam, selectPatch, saveCurrentPatch, deleteUserPatch, saveCurrentPattern, selectPattern, saveProject, loadProject, deleteProject, importText]);
+  }), [state, isHydrated, storageError, update, setActivePatchParam, selectPatch, saveCurrentPatch, deleteUserPatch, saveCurrentPattern, selectPattern, saveProject, loadProject, deleteProject, saveStudioLayout, loadStudioLayout, deleteStudioLayout, importText]);
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
 }
