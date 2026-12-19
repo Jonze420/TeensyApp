@@ -68,3 +68,20 @@ Representative panel state:
 ```
 
 - Verification: mockup package typecheck passed; Vite restarted; route returned HTTP 200; phone (450 × 910) and desktop (1024 × 768) previews rendered after the required 15-second wait.
+
+## iOS interface refinement · 2026-12-19
+
+- Made the Synth voice picker closed on first entry so the Performance Deck appears in the first iPhone viewport. Tapping the voice selector still exposes every factory and user voice with its audition control.
+- Kept the permanent Play All / Stop All / Rec / Options row, and kept the Input / Output / Save / Load menus directly below it. Added compact dropdown chevrons and tightened menu spacing so labels fit at 375–402 pt widths.
+- Increased transport-label readability while preserving the four-control row. Reduced the pitch/mod wheel footprint and tightened Synth spacing so the live assignments and bend-range controls appear sooner.
+- Preserved the five themes, native safe areas, route behavior, audio, MIDI, persistence, and the existing rack controls.
+
+Representative first-use state:
+
+```tsx
+const [voicePickerOpen, setVoicePickerOpen] = useState(false);
+```
+
+The closed state changes only how the voice menu is first presented; it does not filter or remove voices.
+- Verification: app typecheck passed; the Expo preview returned HTTP 200; portrait 375 × 812 and 402 × 874, landscape 874 × 402, and Sequencer at 375 × 812 rendered after the required 15-second wait. Browser output showed only the standard React DevTools information message.
+- Native iOS hardware and audio behavior were not tested in this browser preview.

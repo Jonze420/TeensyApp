@@ -149,7 +149,7 @@ export function MasterTransportBar() {
     testID: string;
   }> = [
     {
-      label: 'PLAY',
+      label: 'PLAY ALL',
       accessibilityLabel: 'Play all',
       icon: 'play',
       color: colors.primary,
@@ -175,7 +175,7 @@ export function MasterTransportBar() {
       testID: 'master-record',
     },
     {
-      label: 'OPTION',
+      label: 'OPTIONS',
       accessibilityLabel: 'Open quick navigation options',
       icon: 'grid-outline',
       color: colors.secondary,
@@ -222,7 +222,7 @@ export function MasterTransportBar() {
                 ]}
               >
                 <Ionicons name={action.icon} size={14} color={action.color} />
-                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.transportActionLabel, { color: action.color }]}>{action.label}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={[styles.transportActionLabel, { color: action.color }]}>{action.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -693,13 +693,13 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   fixedBody: { flex: 1, minHeight: 0 },
   toolbarStack: { position: 'relative', zIndex: 40, overflow: 'visible' },
-  masterTransport: { minHeight: 60, borderWidth: 1, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  masterTransportCopy: { width: 34, flexShrink: 0, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  masterTransport: { minHeight: 56, borderWidth: 1, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  masterTransportCopy: { width: 31, flexShrink: 0, alignItems: 'center', justifyContent: 'center', gap: 3 },
   transportStatusDot: { width: 7, height: 7, borderRadius: 4 },
   masterTransportState: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.4 },
   masterTransportActions: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  transportAction: { flex: 1, minWidth: 0, minHeight: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 2, paddingVertical: 4, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
-  transportActionLabel: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.15 },
+  transportAction: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 2, paddingVertical: 3, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  transportActionLabel: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.1, textAlign: 'center' },
   optionsOverlay: { flex: 1, justifyContent: 'center', padding: 18 },
   optionsCard: { width: '100%', maxWidth: 390, alignSelf: 'center', borderWidth: 1, borderRadius: 14, padding: 15 },
   optionsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
@@ -738,7 +738,7 @@ const styles = StyleSheet.create({
   midiDeviceRow: { minHeight: 40, borderWidth: 1, borderRadius: 7, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', gap: 8 },
   eyebrow: { fontFamily: 'Inter_600SemiBold', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase' },
   title: { fontFamily: 'Inter_700Bold', fontSize: 30, lineHeight: 36, marginTop: 6 },
-  subtitle: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 21, marginTop: 7, marginBottom: 20 },
+  subtitle: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 19, marginTop: 5, marginBottom: 11 },
   panel: { borderWidth: 1, borderRadius: 12, padding: 15, marginTop: 13 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   sectionTitle: { fontFamily: 'Inter_700Bold', fontSize: 16, flex: 1 },

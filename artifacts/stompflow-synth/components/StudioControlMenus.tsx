@@ -353,14 +353,14 @@ export function StudioControlMenus({
                   borderColor: selected ? colors.secondary : colors.border,
                   backgroundColor: selected ? `${colors.secondary}16` : colors.card,
                   opacity: pressed ? 0.72 : 1,
-                  paddingHorizontal: width < 360 ? 2 : 5,
-                  gap: width < 360 ? 1 : 3,
+                  paddingHorizontal: width < 430 ? 3 : 7,
+                  gap: width < 430 ? 2 : 5,
                 },
               ]}
             >
-              <Ionicons name={menu.icon} size={width < 360 ? 11 : 14} color={accent} />
-              <Text numberOfLines={1} style={[styles.menuTriggerText, { color: accent, fontSize: width < 360 ? 8 : 9 }]}>{menu.label}</Text>
-              <Ionicons name={selected ? 'chevron-up' : 'chevron-down'} size={width < 360 ? 10 : 12} color={accent} />
+              <Ionicons name={menu.icon} size={12} color={accent} />
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={[styles.menuTriggerText, { color: accent, fontSize: width < 430 ? 9 : 10 }]}>{menu.label}</Text>
+              <Ionicons name={selected ? 'chevron-up' : 'chevron-down'} size={10} color={accent} />
             </Pressable>
           );
         })}
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
   root: { position: 'relative', zIndex: 40, overflow: 'visible' },
   menuRow: { flexDirection: 'row', gap: 5, marginTop: 5 },
   menuTrigger: { flex: 1, minWidth: 0, minHeight: 40, borderWidth: 1, borderRadius: 7, paddingHorizontal: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
-  menuTriggerText: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.25 },
+  menuTriggerText: { flexShrink: 1, minWidth: 0, fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.2 },
   popover: { position: 'absolute', top: '100%', left: 0, borderWidth: 1, borderRadius: 12, marginTop: 6, zIndex: 50, elevation: 14, overflow: 'hidden' },
   popoverContent: { padding: 10, gap: 7 },
   menuHeading: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1, marginTop: 4 },
