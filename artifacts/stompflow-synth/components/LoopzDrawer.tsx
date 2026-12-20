@@ -47,8 +47,12 @@ export function LoopzDrawer({
 }) {
   const colors = useColors();
   const { height: windowHeight } = useWindowDimensions();
+  const [moduleBodyHeight, setModuleBodyHeight] = useState(0);
+  const maxExpandedHeight = Math.min(500, Math.round(windowHeight * (windowHeight < 600 ? 0.72 : 0.56)));
+  const moduleTabsHeight = MODULES.length * 44 + (MODULES.length - 1) * 7 + 8;
+  const contentHeight = 44 + moduleTabsHeight + moduleBodyHeight + 2;
   const drawerHeight = expanded
-    ? Math.min(500, Math.round(windowHeight * (windowHeight < 600 ? 0.72 : 0.56)))
+    ? Math.min(maxExpandedHeight, Math.max(150, contentHeight))
     : 50;
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
@@ -81,7 +85,7 @@ export function LoopzDrawer({
       </View>
       {expanded ? (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.moduleTabs}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.moduleTabs}>
             {MODULES.map((item) => {
               const selected = item.id === activeModule;
               return (
@@ -89,7 +93,10 @@ export function LoopzDrawer({
                   key={item.id}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
-                  onPress={() => onActiveModuleChange(item.id)}
+                  onPress={() => {
+                    setModuleBodyHeight(0);
+                    onActiveModuleChange(item.id);
+                  }}
                   testID={`loopz-module-${item.id}`}
                   style={[styles.moduleTab, { borderColor: selected ? colors.secondary : colors.border, backgroundColor: selected ? `${colors.secondary}16` : colors.background }]}
                 >
@@ -98,7 +105,17 @@ export function LoopzDrawer({
               );
             })}
           </ScrollView>
-          <ScrollView style={styles.moduleBody} contentContainerStyle={styles.moduleBodyContent} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          <ScrollView
+            key={activeModule}
+            style={styles.moduleBody}
+            contentContainerStyle={styles.moduleBodyContent}
+            showsVerticalScrollIndicator
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onContentSizeChange={(_width, height) => {
+              setModuleBodyHeight((current) => current === height ? current : height);
+            }}
+          >
         {activeModule === 'session' ? (
           <>
             <View style={styles.buttonRow}>
@@ -392,15 +409,15 @@ function LayerMenuAction({
 }
 
 const styles = StyleSheet.create({
-  drawer: { flexShrink: 0, borderWidth: 1, borderRadius: 14, overflow: 'hidden', marginTop: 3 },
+  drawer: { flexShrink: 0, borderWidth: 1, borderRadius: 14, overflow: 'hidden', marginTop: 0 },
   handleArea: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, gap: 10 },
   handle: { width: 30, height: 4, borderRadius: 2 },
   drawerHeading: { flex: 1 },
   drawerTitle: { fontFamily: 'Inter_700Bold', fontSize: 12, letterSpacing: 0.4 },
   drawerHint: { fontFamily: 'Inter_600SemiBold', fontSize: 8, letterSpacing: 0.8, marginTop: 2 },
-  moduleTabs: { paddingHorizontal: 10, paddingVertical: 4, gap: 7, alignItems: 'center' },
+  moduleTabs: { flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 4, gap: 7 },
   moduleTab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 11, borderWidth: 1, borderRadius: 7 },
-  moduleTabText: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.8 },
+  moduleTabText: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.8, textAlign: 'center' },
   moduleBody: { flex: 1, minHeight: 0 },
   moduleBodyContent: { padding: 10, paddingTop: 2, gap: 8 },
   controlsRow: { flexDirection: 'row', gap: 8 },
