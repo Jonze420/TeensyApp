@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { Alert, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { StudioState } from '@/constants/studio';
 import type { LoopzContextValue, LoopzLayer } from '@/contexts/LoopzContext';
 import { ActionButton, StatusMessage, Stepper, Tag } from '@/components/StudioUI';
 import { useColors } from '@/hooks/useColors';
+import { LOOPZ_MAX_LAYERS } from '@/lib/loopz-project';
 
 type Props = {
   state: StudioState;
@@ -28,6 +29,7 @@ export function LoopzDrawer({ state, update, loopz, selectedLayerId, onSelectLay
   const { height: windowHeight } = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
   const [activeModule, setActiveModule] = useState<(typeof MODULES)[number]['id']>('session');
+  const [openLayerMenuId, setOpenLayerMenuId] = useState<string | null>(null);
   const drawerHeight = expanded
     ? Math.min(480, Math.round(windowHeight * (windowHeight < 600 ? 0.7 : 0.58)))
     : 194;
@@ -77,7 +79,7 @@ export function LoopzDrawer({ state, update, loopz, selectedLayerId, onSelectLay
           );
         })}
       </ScrollView>
-      <ScrollView style={styles.moduleBody} contentContainerStyle={styles.moduleBodyContent} showsVerticalScrollIndicator={expanded}>
+      <ScrollView style={styles.moduleBody} contentContainerStyle={styles.moduleBodyContent} showsVerticalScrollIndicator={expanded} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {activeModule === 'session' ? (
           <>
             <View style={styles.controlsRow}>
@@ -151,23 +153,40 @@ export function LoopzDrawer({ state, update, loopz, selectedLayerId, onSelectLay
             {loopz.error ? <StatusMessage tone="error">{loopz.error}</StatusMessage> : null}
           </>
         ) : activeModule === 'layers' ? (
-          loopz.layers.length ? loopz.layers.map((layer, index) => (
-            <LayerControls
-              key={layer.id}
-              index={index}
-              layer={layer}
-              selected={layer.id === selectedLayerId}
-              durationMs={loopz.durationSeconds * 1000}
-              onSelect={() => onSelectLayer(layer.id)}
-              updateLayer={loopz.updateLayer}
-              removeLayer={() => Alert.alert('Remove layer?', `Delete “${layer.name}” from this device?`, [
-                { text: 'Keep', style: 'cancel' },
-                { text: 'Remove', style: 'destructive', onPress: () => { void loopz.clearLayer(layer.id); } },
-              ])}
-            />
-          )) : (
-            <Text style={[styles.emptyCopy, { color: colors.mutedForeground }]}>Record your first layer to add mixer controls here.</Text>
-          )
+          <>
+            {loopz.error ? <StatusMessage tone="error">{loopz.error}</StatusMessage> : null}
+            {loopz.layers.length ? loopz.layers.map((layer, index) => (
+              <LayerControls
+                key={layer.id}
+                index={index}
+                layer={layer}
+                selected={layer.id === selectedLayerId}
+                menuOpen={openLayerMenuId === layer.id}
+                isBusy={loopz.isBusy}
+                isRecording={loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
+                canDuplicate={loopz.layers.length < LOOPZ_MAX_LAYERS}
+                durationMs={loopz.durationSeconds * 1000}
+                onSelect={() => onSelectLayer(layer.id)}
+                onToggleMenu={() => setOpenLayerMenuId((current) => current === layer.id ? null : layer.id)}
+                onCloseMenu={() => setOpenLayerMenuId(null)}
+                onDuplicate={async () => {
+                  setOpenLayerMenuId(null);
+                  const duplicateId = await loopz.duplicateLayer(layer.id);
+                  if (duplicateId) onSelectLayer(duplicateId);
+                }}
+                updateLayer={loopz.updateLayer}
+                removeLayer={() => {
+                  setOpenLayerMenuId(null);
+                  Alert.alert('Remove layer?', `Delete “${layer.name}” from this device?`, [
+                    { text: 'Keep', style: 'cancel' },
+                    { text: 'Remove', style: 'destructive', onPress: () => { void loopz.clearLayer(layer.id); } },
+                  ]);
+                }}
+              />
+            )) : (
+              <Text style={[styles.emptyCopy, { color: colors.mutedForeground }]}>Record your first layer to add mixer controls here.</Text>
+            )}
+          </>
         ) : (
           <>
             <Text style={[styles.fileCopy, { color: colors.mutedForeground }]}>
@@ -185,20 +204,59 @@ function LayerControls({
   index,
   layer,
   selected,
+  menuOpen,
+  isBusy,
+  isRecording,
+  canDuplicate,
   durationMs,
   onSelect,
+  onToggleMenu,
+  onCloseMenu,
+  onDuplicate,
   updateLayer,
   removeLayer,
 }: {
   index: number;
   layer: LoopzLayer;
   selected: boolean;
+  menuOpen: boolean;
+  isBusy: boolean;
+  isRecording: boolean;
+  canDuplicate: boolean;
   durationMs: number;
   onSelect: () => void;
+  onToggleMenu: () => void;
+  onCloseMenu: () => void;
+  onDuplicate: () => Promise<void>;
   updateLayer: (id: string, patch: Partial<LoopzLayer>) => void;
   removeLayer: () => void;
 }) {
   const colors = useColors();
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(layer.name);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [offsetOpen, setOffsetOpen] = useState(false);
+
+  const beginRename = () => {
+    setRenameDraft(layer.name);
+    setRenameError(null);
+    setRenameOpen(true);
+    onSelect();
+    onCloseMenu();
+  };
+
+  const saveRename = () => {
+    const name = renameDraft.trim();
+    if (!name) {
+      setRenameError('Enter a name for this layer.');
+      return;
+    }
+    updateLayer(layer.id, { name: name.slice(0, 48) });
+    setRenameError(null);
+    setRenameOpen(false);
+    Keyboard.dismiss();
+  };
+
   return (
     <View style={[styles.layerCard, { borderWidth: selected ? 2 : 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: colors.background }]}>
       <View style={styles.layerHeading}>
@@ -223,63 +281,214 @@ function LayerControls({
         >
           <Text style={[styles.smallActionText, { color: layer.muted ? colors.primary : colors.secondary }]}>{layer.muted ? 'MUTED' : 'MUTE'}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${layer.name}`} onPress={removeLayer} style={styles.deleteAction}>
-          <Ionicons name="trash-outline" size={17} color={colors.destructive} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Editing menu for ${layer.name}`}
+          accessibilityState={{ expanded: menuOpen }}
+          accessibilityActions={[{ name: 'activate', label: menuOpen ? 'Close editing menu' : 'Open editing menu' }]}
+          onAccessibilityAction={onToggleMenu}
+          onPress={onToggleMenu}
+          disabled={isBusy}
+          style={[styles.menuToggle, { borderColor: menuOpen ? colors.primary : colors.border, opacity: isBusy ? 0.5 : 1 }]}
+          testID={`loopz-layer-${index}-menu`}
+        >
+          <Ionicons name="ellipsis-horizontal" size={19} color={menuOpen ? colors.primary : colors.secondary} />
         </Pressable>
       </View>
-      <OffsetSlider
-        valuePct={layer.offsetPct}
-        durationMs={durationMs}
-        onChange={(offsetPct) => updateLayer(layer.id, { offsetPct })}
-        testID={`loopz-layer-${index}-offset`}
-      />
+      {menuOpen ? (
+        <View style={[styles.layerMenu, { borderColor: colors.border, backgroundColor: colors.card }]} accessibilityLabel={`${layer.name} editing actions`}>
+          <LayerMenuAction label="RENAME" icon="create-outline" onPress={beginRename} testID={`loopz-layer-${index}-rename`} />
+          <LayerMenuAction
+            label="START OFFSET"
+            icon="time-outline"
+            onPress={() => {
+              onSelect();
+              setOffsetOpen(true);
+              onCloseMenu();
+            }}
+            testID={`loopz-layer-${index}-offset-menu`}
+          />
+          <LayerMenuAction
+            label="DUPLICATE"
+            icon="copy-outline"
+            disabled={isBusy || isRecording || !canDuplicate}
+            onPress={() => { void onDuplicate(); }}
+            testID={`loopz-layer-${index}-duplicate`}
+          />
+          <LayerMenuAction label="DELETE" icon="trash-outline" destructive onPress={removeLayer} testID={`loopz-layer-${index}-delete`} />
+        </View>
+      ) : null}
+      {renameOpen ? (
+        <View style={styles.renameSection}>
+          <View style={styles.renameRow}>
+            <TextInput
+              accessibilityLabel={`Rename ${layer.name}`}
+              autoCapitalize="words"
+              autoCorrect={false}
+              blurOnSubmit
+              maxLength={48}
+              onChangeText={(value) => {
+                setRenameDraft(value);
+                if (renameError) setRenameError(null);
+              }}
+              onSubmitEditing={saveRename}
+              placeholder="Layer name"
+              placeholderTextColor={colors.mutedForeground}
+              returnKeyType="done"
+              selectTextOnFocus
+              style={[styles.renameInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+              testID={`loopz-layer-${index}-rename-input`}
+              value={renameDraft}
+            />
+            <Pressable accessibilityRole="button" accessibilityLabel="Save layer name" onPress={saveRename} style={[styles.renameIconButton, { borderColor: colors.primary }]} testID={`loopz-layer-${index}-rename-save`}>
+              <Ionicons name="checkmark" size={18} color={colors.primary} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel layer rename"
+              onPress={() => { setRenameOpen(false); setRenameError(null); Keyboard.dismiss(); }}
+              style={[styles.renameIconButton, { borderColor: colors.border }]}
+              testID={`loopz-layer-${index}-rename-cancel`}
+            >
+              <Ionicons name="close" size={18} color={colors.secondary} />
+            </Pressable>
+          </View>
+          {renameError ? <Text accessibilityLiveRegion="polite" style={[styles.renameError, { color: colors.destructive }]}>{renameError}</Text> : null}
+        </View>
+      ) : null}
+      {offsetOpen ? (
+        <View style={[styles.offsetEditor, { borderColor: colors.border, backgroundColor: colors.card }]}>
+          <View style={styles.offsetEditorHeading}>
+            <Text style={[styles.offsetLabel, { color: colors.mutedForeground }]}>START OFFSET</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Close ${layer.name} start offset control`} onPress={() => setOffsetOpen(false)} style={styles.closeOffsetButton}>
+              <Ionicons name="close" size={16} color={colors.secondary} />
+            </Pressable>
+          </View>
+          <LayerSlider
+            accessibilityLabel={`${layer.name} start offset`}
+            label="Loop position"
+            value={layer.offsetPct}
+            min={0}
+            max={100}
+            step={0.1}
+            formatValue={(value) => {
+              const offsetMs = Math.round(durationMs * value / 100);
+              const offset = offsetMs < 1000 ? `${offsetMs} ms` : `${(offsetMs / 1000).toFixed(2)} s`;
+              return `${offset} · ${Math.round(value)}%`;
+            }}
+            onChange={(offsetPct) => updateLayer(layer.id, { offsetPct })}
+            testID={`loopz-layer-${index}-offset`}
+          />
+          <Text style={[styles.offsetHint, { color: colors.mutedForeground }]}>Saved for the next playback.</Text>
+        </View>
+      ) : null}
       <View style={styles.layerControls}>
-        <Stepper label="Volume" value={layer.volumePct} min={0} max={100} step={5} suffix="%" onChange={(volumePct) => updateLayer(layer.id, { volumePct })} testID={`loopz-layer-${index}-volume`} />
-        <Stepper label="Filter" value={layer.filterHz} min={80} max={20_000} step={500} suffix=" Hz" onChange={(filterHz) => updateLayer(layer.id, { filterHz })} testID={`loopz-layer-${index}-filter`} />
-        <Stepper label="Drive" value={layer.distortionPct} min={0} max={100} step={5} suffix="%" onChange={(distortionPct) => updateLayer(layer.id, { distortionPct })} testID={`loopz-layer-${index}-drive`} />
-        <Stepper label="Fade In" value={layer.fadeInPct} min={0} max={100} step={5} suffix="%" onChange={(fadeInPct) => updateLayer(layer.id, { fadeInPct })} testID={`loopz-layer-${index}-fade-in`} />
-        <Stepper label="Fade Out" value={layer.fadePct} min={0} max={100} step={5} suffix="%" onChange={(fadePct) => updateLayer(layer.id, { fadePct })} testID={`loopz-layer-${index}-fade-out`} />
+        <LayerSlider label="Volume" value={layer.volumePct} min={0} max={100} step={5} suffix="%" accessibilityLabel={`${layer.name} volume`} onChange={(volumePct) => updateLayer(layer.id, { volumePct })} testID={`loopz-layer-${index}-volume`} />
+        <LayerSlider label="Filter" value={layer.filterHz} min={80} max={20_000} step={500} formatValue={(value) => value >= 1000 ? `${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)} kHz` : `${Math.round(value)} Hz`} accessibilityLabel={`${layer.name} filter`} onChange={(filterHz) => updateLayer(layer.id, { filterHz })} testID={`loopz-layer-${index}-filter`} />
+        <LayerSlider label="Drive" value={layer.distortionPct} min={0} max={100} step={5} suffix="%" accessibilityLabel={`${layer.name} drive`} onChange={(distortionPct) => updateLayer(layer.id, { distortionPct })} testID={`loopz-layer-${index}-drive`} />
+        <LayerSlider label="Fade In" value={layer.fadeInPct} min={0} max={100} step={5} suffix="%" accessibilityLabel={`${layer.name} fade in`} onChange={(fadeInPct) => updateLayer(layer.id, { fadeInPct })} testID={`loopz-layer-${index}-fade-in`} />
+        <LayerSlider label="Fade Out" value={layer.fadePct} min={0} max={100} step={5} suffix="%" accessibilityLabel={`${layer.name} fade out`} onChange={(fadePct) => updateLayer(layer.id, { fadePct })} testID={`loopz-layer-${index}-fade-out`} />
       </View>
     </View>
   );
 }
 
-function OffsetSlider({
-  valuePct,
-  durationMs,
+function LayerMenuAction({
+  label,
+  icon,
+  onPress,
+  testID,
+  destructive = false,
+  disabled = false,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  onPress: () => void;
+  testID: string;
+  destructive?: boolean;
+  disabled?: boolean;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.layerMenuAction,
+        {
+          borderColor: destructive ? `${colors.destructive}75` : colors.border,
+          backgroundColor: destructive ? `${colors.destructive}12` : colors.background,
+          opacity: disabled ? 0.42 : 1,
+        },
+      ]}
+      testID={testID}
+    >
+      <Ionicons name={icon} size={15} color={destructive ? colors.destructive : colors.secondary} />
+      <Text style={[styles.layerMenuActionText, { color: destructive ? colors.destructive : colors.foreground }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function LayerSlider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  suffix = '',
+  formatValue,
+  accessibilityLabel,
   onChange,
   testID,
 }: {
-  valuePct: number;
-  durationMs: number;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  suffix?: string;
+  formatValue?: (value: number) => string;
+  accessibilityLabel: string;
   onChange: (value: number) => void;
   testID: string;
 }) {
   const colors = useColors();
-  const [previewPct, setPreviewPct] = useState(valuePct);
-  const previewRef = useRef(valuePct);
+  const [previewValue, setPreviewValue] = useState<number | null>(null);
+  const previewRef = useRef(value);
+  const rangeRef = useRef({ min, max, step });
   const widthRef = useRef(1);
   const draggingRef = useRef(false);
   const onChangeRef = useRef(onChange);
+  rangeRef.current = { min, max, step };
   onChangeRef.current = onChange;
+  if (!draggingRef.current && previewValue === null) previewRef.current = value;
 
-  useEffect(() => {
-    if (draggingRef.current) return;
-    previewRef.current = valuePct;
-    setPreviewPct(valuePct);
-  }, [valuePct]);
+  const displayValue = previewValue ?? value;
+  const displayPercent = max > min ? Math.max(0, Math.min(100, (displayValue - min) / (max - min) * 100)) : 0;
+  const displayText = formatValue ? formatValue(displayValue) : `${Math.round(displayValue)}${suffix}`;
+
+  const snapValue = (raw: number) => {
+    const range = rangeRef.current;
+    const snapped = range.min + Math.round((raw - range.min) / range.step) * range.step;
+    return Math.max(range.min, Math.min(range.max, Number(snapped.toFixed(5))));
+  };
 
   const updateFromX = (x: number) => {
-    const pct = Math.max(0, Math.min(100, ((x - 12) / widthRef.current) * 100));
-    const next = Math.round(pct * 10) / 10;
+    const range = rangeRef.current;
+    const ratio = Math.max(0, Math.min(1, (x - 12) / widthRef.current));
+    const next = snapValue(range.min + ratio * (range.max - range.min));
     previewRef.current = next;
-    setPreviewPct(next);
+    setPreviewValue(next);
   };
 
   const finishDrag = () => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
     onChangeRef.current(previewRef.current);
+    setPreviewValue(null);
   };
 
   const panResponder = useMemo(() => PanResponder.create({
@@ -295,39 +504,35 @@ function OffsetSlider({
     onPanResponderTerminationRequest: () => false,
   }), []);
 
-  const offsetMs = Math.round(durationMs * previewPct / 100);
-  const offsetText = offsetMs < 1000 ? `${offsetMs} ms` : `${(offsetMs / 1000).toFixed(2)} s`;
-
   return (
-    <View style={styles.offsetControl}>
+    <View style={styles.layerSlider}>
       <View style={styles.offsetHeading}>
-        <Text style={[styles.offsetLabel, { color: colors.mutedForeground }]}>START OFFSET</Text>
-        <Text style={[styles.offsetReadout, { color: colors.primary }]}>{offsetText} · {Math.round(previewPct)}%</Text>
+        <Text style={[styles.offsetLabel, { color: colors.mutedForeground }]}>{label.toUpperCase()}</Text>
+        <Text style={[styles.offsetReadout, { color: colors.primary }]}>{displayText}</Text>
       </View>
       <View
         {...panResponder.panHandlers}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Layer start offset"
-        accessibilityValue={{ min: 0, max: 100, now: Math.round(previewPct), text: `${offsetText}, ${Math.round(previewPct)} percent` }}
-        accessibilityActions={[{ name: 'increment', label: 'Move start offset forward' }, { name: 'decrement', label: 'Move start offset backward' }]}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityValue={{ min, max, now: displayValue, text: displayText }}
+        accessibilityActions={[{ name: 'increment', label: `Increase ${label.toLowerCase()}` }, { name: 'decrement', label: `Decrease ${label.toLowerCase()}` }]}
         onAccessibilityAction={(event) => {
-          const delta = event.nativeEvent.actionName === 'increment' ? 1 : -1;
-          const next = (previewRef.current + delta + 100) % 100;
+          const delta = event.nativeEvent.actionName === 'increment' ? step : -step;
+          const next = snapValue(previewRef.current + delta);
           previewRef.current = next;
-          setPreviewPct(next);
           onChangeRef.current(next);
+          setPreviewValue(null);
         }}
         onLayout={(event) => { widthRef.current = Math.max(1, event.nativeEvent.layout.width - 24); }}
         style={styles.offsetSlider}
         testID={testID}
       >
         <View pointerEvents="none" style={[styles.offsetRail, { backgroundColor: colors.border }]}>
-          <View style={[styles.offsetFill, { width: `${previewPct}%`, backgroundColor: colors.primary }]} />
-          <View style={[styles.offsetThumb, { left: `${previewPct}%`, borderColor: colors.primary, backgroundColor: colors.background }]} />
+          <View style={[styles.offsetFill, { width: `${displayPercent}%`, backgroundColor: colors.primary }]} />
+          <View style={[styles.offsetThumb, { left: `${displayPercent}%`, borderColor: colors.primary, backgroundColor: colors.background }]} />
         </View>
       </View>
-      <Text style={[styles.offsetHint, { color: colors.mutedForeground }]}>Drag here or grab this layer’s ring handle. Saved for the next playback.</Text>
     </View>
   );
 }
@@ -353,18 +558,29 @@ const styles = StyleSheet.create({
   layerCard: { borderWidth: 1, borderRadius: 9, padding: 9, gap: 5 },
   layerHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   layerName: { flex: 1, fontFamily: 'Inter_700Bold', fontSize: 11 },
-  smallAction: { minHeight: 32, minWidth: 52, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
-  selectAction: { minHeight: 32, minWidth: 54, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
+  smallAction: { minHeight: 40, minWidth: 52, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
+  selectAction: { minHeight: 40, minWidth: 54, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
+  menuToggle: { width: 40, height: 40, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   smallActionText: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.5 },
-  deleteAction: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  offsetControl: { gap: 2, paddingTop: 4 },
+  layerMenu: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, borderWidth: 1, borderRadius: 8, padding: 6 },
+  layerMenuAction: { minHeight: 44, flexBasis: '46%', flexGrow: 1, borderWidth: 1, borderRadius: 7, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 7 },
+  layerMenuActionText: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.45 },
+  renameSection: { gap: 3 },
+  renameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  renameInput: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderRadius: 7, paddingHorizontal: 10, fontFamily: 'Inter_500Medium', fontSize: 12 },
+  renameIconButton: { width: 44, height: 44, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  renameError: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
+  offsetEditor: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 5, gap: 2 },
+  offsetEditorHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  closeOffsetButton: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
   offsetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   offsetLabel: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.9 },
   offsetReadout: { fontFamily: 'Inter_700Bold', fontSize: 10, fontVariant: ['tabular-nums'] },
-  offsetSlider: { height: 40, justifyContent: 'center' },
+  layerControls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  layerSlider: { flexBasis: '46%', flexGrow: 1, minWidth: 110 },
+  offsetSlider: { height: 44, justifyContent: 'center' },
   offsetRail: { position: 'absolute', left: 12, right: 12, height: 6, borderRadius: 3 },
   offsetFill: { height: 6, borderRadius: 3 },
   offsetThumb: { position: 'absolute', top: -8, width: 22, height: 22, marginLeft: -11, borderWidth: 2, borderRadius: 11 },
   offsetHint: { fontFamily: 'Inter_400Regular', fontSize: 9, lineHeight: 13 },
-  layerControls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

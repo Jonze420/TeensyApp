@@ -43,6 +43,7 @@ export type LoopzContextValue = {
   stop: () => Promise<void>;
   emergencyStop: () => Promise<void>;
   clearLayer: (id: string) => Promise<void>;
+  duplicateLayer: (id: string) => Promise<string | null>;
   updateLayer: (id: string, patch: Partial<LoopzLayerMetadata>) => void;
   exportPortableLayers: () => Promise<LoopzPortableLayer[]>;
   replacePortableLayers: (value: unknown) => Promise<void>;
@@ -97,6 +98,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
   const recordingStartRef = useRef(0);
   const playStartRef = useRef(0);
   const generationRef = useRef(0);
+  const duplicateBusyRef = useRef(false);
   const durationSeconds = loopDurationSeconds(studio.loopzSync ? studio.bpm : studio.loopzBpm, studio.loopzBars);
   const playbackSettingsRef = useRef({
     durationSeconds,
@@ -371,6 +373,80 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     }
   }, [durationSeconds, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
+  const duplicateLayer = useCallback(async (id: string): Promise<string | null> => {
+    const source = layersRef.current.find((layer) => layer.id === id);
+    if (!source) return null;
+    if (duplicateBusyRef.current || isBusy) return null;
+    if (phaseRef.current === 'recording' || phaseRef.current === 'overdubbing') {
+      setError('Finish the current recording before duplicating a LOOPZ layer.');
+      return null;
+    }
+    if (layersRef.current.length >= LOOPZ_MAX_LAYERS) {
+      setError(`LOOPZ supports up to ${LOOPZ_MAX_LAYERS} audio layers.`);
+      return null;
+    }
+    const audioBytesFor = (layer: LoopzLayer) => layer.samples.length * 2 + 44;
+    const usedAudioBytes = layersRef.current.reduce((total, layer) => total + audioBytesFor(layer), 0);
+    if (usedAudioBytes + audioBytesFor(source) > 28 * 1024 * 1024) {
+      setError('This copy would exceed the 28 MB LOOPZ audio limit for a .420 project.');
+      return null;
+    }
+
+    duplicateBusyRef.current = true;
+    setIsBusy(true);
+    setError(null);
+    const duplicateId = createLayerId();
+    const copyName = `${source.name.slice(0, 43).trimEnd()} copy`;
+    const copy: LoopzLayer = {
+      ...source,
+      id: duplicateId,
+      name: copyName,
+      offsetPct: (source.offsetPct + 12) % 100,
+      muted: false,
+      createdAt: Date.now(),
+      samples: new Float32Array(source.samples),
+    };
+
+    try {
+      await writeLoopAudio(duplicateId, encodeMonoPcmWav(copy.samples, copy.sampleRate));
+      const current = layersRef.current;
+      if (!current.some((layer) => layer.id === id)) {
+        throw new Error('The original LOOPZ layer was removed before the copy finished.');
+      }
+      if (current.length >= LOOPZ_MAX_LAYERS) {
+        throw new Error(`LOOPZ supports up to ${LOOPZ_MAX_LAYERS} audio layers.`);
+      }
+      const currentBytes = current.reduce((total, layer) => total + audioBytesFor(layer), 0);
+      if (currentBytes + audioBytesFor(copy) > 28 * 1024 * 1024) {
+        throw new Error('This copy would exceed the 28 MB LOOPZ audio limit for a .420 project.');
+      }
+      const next = [...current];
+      next.splice(current.findIndex((layer) => layer.id === id) + 1, 0, copy);
+      await persistMetadata(next);
+      layersRef.current = next;
+      setLayers(next);
+      setError(null);
+
+      if (phaseRef.current === 'playing') {
+        try {
+          await startLoopPlayback(playbackLayers(next), durationSeconds, studio.loopzLevel);
+          playStartRef.current = Date.now();
+          startClock(playStartRef.current, durationSeconds, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : 'The copied layer was saved, but playback could not restart.');
+        }
+      }
+      return duplicateId;
+    } catch (cause) {
+      await deleteLoopAudio(duplicateId).catch(() => undefined);
+      setError(cause instanceof Error ? cause.message : 'Could not duplicate the selected LOOPZ layer.');
+      return null;
+    } finally {
+      duplicateBusyRef.current = false;
+      setIsBusy(false);
+    }
+  }, [durationSeconds, isBusy, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
+
   const updateLayer = useCallback((id: string, patch: Partial<LoopzLayerMetadata>) => {
     const next = layersRef.current.map((layer) => layer.id === id ? { ...layer, ...patch, id: layer.id, samples: layer.samples } : layer);
     layersRef.current = next;
@@ -378,7 +454,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     void persistMetadata(next).catch((cause) => {
       setError(cause instanceof Error ? cause.message : 'Could not save LOOPZ layer settings.');
     });
-    const shouldRebuildPlayback = !('offsetPct' in patch) || Object.keys(patch).some((key) => key !== 'offsetPct');
+    const shouldRebuildPlayback = Object.keys(patch).some((key) => key !== 'offsetPct' && key !== 'name');
     if (phaseRef.current === 'playing' && shouldRebuildPlayback) {
       void startLoopPlayback(playbackLayers(next), durationSeconds, studio.loopzLevel).then(() => {
         playStartRef.current = Date.now();
@@ -505,10 +581,11 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     stop,
     emergencyStop,
     clearLayer,
+    duplicateLayer,
     updateLayer,
     exportPortableLayers,
     replacePortableLayers,
-  }), [layers, phase, progress, isHydrated, isBusy, error, durationSeconds, recordLayer, play, stop, emergencyStop, clearLayer, updateLayer, exportPortableLayers, replacePortableLayers]);
+  }), [layers, phase, progress, isHydrated, isBusy, error, durationSeconds, recordLayer, play, stop, emergencyStop, clearLayer, duplicateLayer, updateLayer, exportPortableLayers, replacePortableLayers]);
 
   return <LoopzContext.Provider value={value}>{children}</LoopzContext.Provider>;
 }

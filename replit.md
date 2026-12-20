@@ -52,7 +52,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - Connect the touch keyboard and 24-PPQN sequencer to Teensy-compatible MIDI over BLE or USB.
 - Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard with live synth and input processing.
 - Reorder, collapse, and resize rack modules, then detach the piano roll or Performance Deck into movable editors.
-- Record and overdub offline LOOPZ layers, mix up to eight tracks, move their start offsets with ring handles or precise layer controls, and save PCM audio inside `.420` projects.
+- Record and overdub offline LOOPZ layers, mix up to eight tracks, rename or duplicate layers, adjust track parameters with sliders, and save PCM audio inside `.420` projects.
 - Store local patches and projects, then import or export `.420` project files, patch-backup JSON, and legacy LOOPZ preset ZIPs.
 
 ## User preferences

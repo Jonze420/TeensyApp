@@ -266,12 +266,23 @@
 .sf-layer-copy { display: grid; gap: 3px; min-width: 0; }
 .sf-layer-row b { overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .sf-layer-row small { color: var(--muted); font: 7px "DM Mono", monospace; }
-.sf-layer-menu { position: static; width: min(220px, 100%); justify-self: end; display: grid; gap: 3px; margin-top: 5px; padding: 5px; border: 1px solid #4d6659; border-radius: 8px; background: #151d19; box-shadow: 0 12px 28px #0009; }
-.sf-layer-menu button { min-height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); text-align: left; font: 8px "DM Mono", monospace; letter-spacing: .08em; }
+.sf-layer-menu { position: static; width: 100%; justify-self: stretch; display: grid; gap: 9px; margin-top: 5px; padding: 9px; border: 1px solid #4d6659; border-radius: 8px; background: #151d19; box-shadow: 0 12px 28px #0009; }
+.sf-layer-menu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.sf-layer-menu button { min-height: 38px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; border: 1px solid #2e3a34; border-radius: 5px; background: #1a2420; color: var(--text); text-align: left; font: 8px "DM Mono", monospace; letter-spacing: .08em; }
 .sf-layer-menu button:hover, .sf-layer-menu button:focus-visible { border-color: #456a55; background: #203128; color: var(--mint); }
 .sf-layer-menu button:disabled { opacity: .4; }
 .sf-layer-menu button.danger { color: #e58b81; }
 .sf-layer-menu button.danger:hover { border-color: #774944; background: #30201f; }
+.sf-delete-confirm { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 5px; padding: 6px; border: 1px solid #774944; border-radius: 6px; background: #251c1b; }
+.sf-delete-confirm span { color: #e58b81; font: 7px "DM Mono", monospace; letter-spacing: .06em; }
+.sf-delete-confirm button { min-height: 32px; padding-inline: 9px; }
+.sf-track-slider-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-top: 8px; border-top: 1px solid #2e3a34; }
+.sf-track-slider { min-width: 0; display: grid; gap: 8px; padding: 7px; border: 1px solid #293731; border-radius: 6px; background: #101714; }
+.sf-track-slider > span { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--muted); font: 7px "DM Mono", monospace; letter-spacing: .07em; }
+.sf-track-slider > span i { font-style: normal; }
+.sf-track-slider > span b { color: var(--mint); font-weight: 500; white-space: nowrap; }
+.sf-track-slider input { width: 100%; min-height: 24px; margin: 0; accent-color: var(--mint); cursor: pointer; touch-action: pan-y; }
+.sf-track-slider input:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
 .sf-layer-rename { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; }
 .sf-layer-rename input { min-width: 0; width: 100%; height: 28px; padding: 0 6px; border: 1px solid #56856e; border-radius: 4px; outline: none; background: #101613; color: var(--text); font-size: 9px; }
 .sf-layer-rename button { min-height: 28px; padding: 0 6px; border: 1px solid #56856e; border-radius: 4px; background: #203128; color: var(--mint); font: 7px "DM Mono", monospace; }

@@ -24,7 +24,18 @@ const sections = ["Synth", "Sequence", "Effects", "LOOPZ", "Library", "Projects"
 type Section = typeof sections[number];
 type MenuName = "Input" | "Output" | "Save" | "Load" | null;
 type WheelSize = "compact" | "standard" | "large";
-type LoopLayer = { id: string; name: string; durationMs: number; muted: boolean; offsetPct: number };
+type LoopLayer = {
+  id: string;
+  name: string;
+  durationMs: number;
+  muted: boolean;
+  offsetPct: number;
+  volumePct: number;
+  filterHz: number;
+  drivePct: number;
+  fadeInPct: number;
+  fadeOutPct: number;
+};
 type LoopzPhase = "idle" | "recording" | "overdubbing" | "playing";
 const formatLoopDuration = (durationMs: number) => `0:${(durationMs / 1000).toFixed(1).padStart(4, "0")}`;
 
@@ -53,13 +64,14 @@ export default function SynthStudioRefined() {
   const [selectedKey, setSelectedKey] = useState<number | null>(null);
   const [toast, setToast] = useState("");
   const [layers, setLayers] = useState<LoopLayer[]>([
-    { id: "glass-lead", name: "Glass lead", durationMs: 8400, muted: false, offsetPct: 6 },
-    { id: "room-take-02", name: "Room take 02", durationMs: 12000, muted: false, offsetPct: 39 },
-    { id: "low-pulse", name: "Low pulse", durationMs: 8400, muted: true, offsetPct: 72 },
+    { id: "glass-lead", name: "Glass lead", durationMs: 8400, muted: false, offsetPct: 6, volumePct: 82, filterHz: 12800, drivePct: 14, fadeInPct: 0, fadeOutPct: 12 },
+    { id: "room-take-02", name: "Room take 02", durationMs: 12000, muted: false, offsetPct: 39, volumePct: 68, filterHz: 7400, drivePct: 8, fadeInPct: 5, fadeOutPct: 18 },
+    { id: "low-pulse", name: "Low pulse", durationMs: 8400, muted: true, offsetPct: 72, volumePct: 54, filterHz: 3200, drivePct: 32, fadeInPct: 0, fadeOutPct: 8 },
   ]);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>("glass-lead");
   const [layerMenuId, setLayerMenuId] = useState<string | null>(null);
   const [offsetLayerId, setOffsetLayerId] = useState<string | null>(null);
+  const [confirmDeleteLayerId, setConfirmDeleteLayerId] = useState<string | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [draftLayerName, setDraftLayerName] = useState("");
   const [loopzPhase, setLoopzPhase] = useState<LoopzPhase>("idle");
@@ -91,7 +103,7 @@ export default function SynthStudioRefined() {
         bpm: loopzBpm,
         bars: loopzBars,
         clickEnabled: loopzClick,
-        layers: layers.map(({ name, muted, offsetPct, durationMs }) => ({ name, muted, offsetPct, durationMs })),
+        layers: layers.map(({ name, muted, offsetPct, durationMs, volumePct, filterHz, drivePct, fadeInPct, fadeOutPct }) => ({ name, muted, offsetPct, durationMs, volumePct, filterHz, drivePct, fadeInPct, fadeOutPct })),
       },
     };
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
@@ -122,8 +134,13 @@ export default function SynthStudioRefined() {
       notify("LOOPZ supports up to 8 layers");
       return;
     }
-    const copy = { ...source, id: `${source.id}-copy-${layers.length + 1}`, name: `${source.name} copy`, muted: false, offsetPct: (source.offsetPct + 12) % 100 };
-    setLayers((current) => [...current, copy]);
+    const copy = { ...source, id: `${source.id}-copy-${layers.length + 1}`, name: `${source.name.slice(0, 43).trimEnd()} copy`, muted: false, offsetPct: (source.offsetPct + 12) % 100 };
+    setLayers((current) => {
+      const sourceIndex = current.findIndex((layer) => layer.id === id);
+      const next = [...current];
+      next.splice(sourceIndex + 1, 0, copy);
+      return next;
+    });
     setSelectedLayerId(copy.id);
     setLayerMenuId(null);
     notify(`${copy.name} added`);
@@ -139,6 +156,11 @@ export default function SynthStudioRefined() {
       durationMs: 8400,
       muted: false,
       offsetPct: 0,
+      volumePct: 78,
+      filterHz: 12000,
+      drivePct: 10,
+      fadeInPct: 0,
+      fadeOutPct: 10,
     };
     setLayers((current) => [...current, layer]);
     setSelectedLayerId(layer.id);
@@ -149,6 +171,7 @@ export default function SynthStudioRefined() {
     setLayers(remaining);
     if (selectedLayerId === id) setSelectedLayerId(remaining[0]?.id ?? null);
     if (offsetLayerId === id) setOffsetLayerId(null);
+    if (confirmDeleteLayerId === id) setConfirmDeleteLayerId(null);
     setLayerMenuId(null);
     notify("LOOPZ layer removed");
   };
@@ -447,7 +470,7 @@ export default function SynthStudioRefined() {
                   <div className="sf-layer-copy">
                     {editingLayerId === layer.id ? (
                       <form className="sf-layer-rename" onSubmit={(event) => { event.preventDefault(); renameLayer(layer.id); }}>
-                        <input autoFocus aria-label={`Rename ${layer.name}`} value={draftLayerName} onChange={(event) => setDraftLayerName(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setEditingLayerId(null); }} />
+                         <input autoFocus maxLength={48} aria-label={`Rename ${layer.name}`} value={draftLayerName} onChange={(event) => setDraftLayerName(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setEditingLayerId(null); }} />
                         <button type="submit">SAVE</button>
                         <button type="button" onClick={() => setEditingLayerId(null)}>CANCEL</button>
                       </form>
@@ -456,14 +479,46 @@ export default function SynthStudioRefined() {
                     )}
                   </div>
                   <button className={`sf-layer-mute ${layer.muted ? "muted" : ""}`} aria-label={`${layer.muted ? "Unmute" : "Mute"} ${layer.name}`} aria-pressed={layer.muted} onClick={() => toggleLayerMute(layer.id)}>M</button>
-                  <button className="sf-layer-menu-toggle" aria-label={`Edit ${layer.name}`} aria-haspopup="menu" aria-expanded={layerMenuId === layer.id} aria-controls={`sf-loopz-menu-${layer.id}`} onClick={() => setLayerMenuId((current) => current === layer.id ? null : layer.id)}>•••</button>
+                  <button className="sf-layer-menu-toggle" aria-label={`Edit ${layer.name}`} aria-haspopup="true" aria-expanded={layerMenuId === layer.id} aria-controls={`sf-loopz-menu-${layer.id}`} onClick={() => { setConfirmDeleteLayerId(null); setLayerMenuId((current) => current === layer.id ? null : layer.id); }}>•••</button>
                 </div>
                 {layerMenuId === layer.id && (
-                  <div id={`sf-loopz-menu-${layer.id}`} className="sf-layer-menu" role="menu" aria-label={`${layer.name} editing menu`}>
-                    <button role="menuitem" onClick={() => openLayerRename(layer)}>RENAME</button>
-                    <button role="menuitem" onClick={() => { setSelectedLayerId(layer.id); setOffsetLayerId((current) => current === layer.id ? null : layer.id); setLayerMenuId(null); }}>START OFFSET</button>
-                    <button role="menuitem" disabled={layers.length >= 8} onClick={() => duplicateLayer(layer.id)}>DUPLICATE</button>
-                    <button className="danger" role="menuitem" onClick={() => deleteLayer(layer.id)}>DELETE</button>
+                  <div id={`sf-loopz-menu-${layer.id}`} className="sf-layer-menu" role="group" aria-label={`${layer.name} editing controls`}>
+                    <div className="sf-layer-menu-actions">
+                      <button onClick={() => openLayerRename(layer)}>RENAME</button>
+                      <button onClick={() => { setSelectedLayerId(layer.id); setOffsetLayerId((current) => current === layer.id ? null : layer.id); }}>START OFFSET</button>
+                      <button disabled={layers.length >= 8} onClick={() => duplicateLayer(layer.id)}>DUPLICATE</button>
+                      {confirmDeleteLayerId === layer.id ? (
+                        <div className="sf-delete-confirm" role="group" aria-label={`Confirm deleting ${layer.name}`}>
+                          <span>DELETE THIS TRACK?</span>
+                          <button onClick={() => setConfirmDeleteLayerId(null)}>KEEP</button>
+                          <button className="danger" onClick={() => deleteLayer(layer.id)}>DELETE</button>
+                        </div>
+                      ) : (
+                        <button className="danger" onClick={() => setConfirmDeleteLayerId(layer.id)}>DELETE</button>
+                      )}
+                    </div>
+                    <div className="sf-track-slider-grid" aria-label={`${layer.name} mix controls`}>
+                      <label className="sf-track-slider">
+                        <span><i>LEVEL</i><b>{layer.volumePct}%</b></span>
+                        <input type="range" min="0" max="100" step="1" value={layer.volumePct} aria-label={`${layer.name} level`} onChange={(event) => updateLayer(layer.id, { volumePct: Number(event.target.value) })} />
+                      </label>
+                      <label className="sf-track-slider">
+                        <span><i>LOW-PASS</i><b>{layer.filterHz >= 1000 ? `${(layer.filterHz / 1000).toFixed(1)} kHz` : `${layer.filterHz} Hz`}</b></span>
+                        <input type="range" min="80" max="18000" step="20" value={layer.filterHz} aria-label={`${layer.name} low-pass filter`} onChange={(event) => updateLayer(layer.id, { filterHz: Number(event.target.value) })} />
+                      </label>
+                      <label className="sf-track-slider">
+                        <span><i>DRIVE</i><b>{layer.drivePct}%</b></span>
+                        <input type="range" min="0" max="100" step="1" value={layer.drivePct} aria-label={`${layer.name} drive`} onChange={(event) => updateLayer(layer.id, { drivePct: Number(event.target.value) })} />
+                      </label>
+                      <label className="sf-track-slider">
+                        <span><i>FADE IN</i><b>{layer.fadeInPct}%</b></span>
+                        <input type="range" min="0" max="50" step="1" value={layer.fadeInPct} aria-label={`${layer.name} fade in`} onChange={(event) => updateLayer(layer.id, { fadeInPct: Number(event.target.value) })} />
+                      </label>
+                      <label className="sf-track-slider">
+                        <span><i>FADE OUT</i><b>{layer.fadeOutPct}%</b></span>
+                        <input type="range" min="0" max="50" step="1" value={layer.fadeOutPct} aria-label={`${layer.name} fade out`} onChange={(event) => updateLayer(layer.id, { fadeOutPct: Number(event.target.value) })} />
+                      </label>
+                    </div>
                   </div>
                 )}
                 {offsetLayerId === layer.id && (
