@@ -5,9 +5,8 @@ import { LoopzWorkspace } from '@/components/LoopzWorkspace';
 export default function LoopzScreen() {
   return (
     <StudioScreen
-      eyebrow="STOMPFLOW STUDIOS / OFFLINE LOOPER"
-      title="LOOPZ"
-      subtitle="Capture, layer, and arrange audio on the rings. Your session stays on this device."
+      eyebrow="STOMPFLOW STUDIOS / LOOPZ"
+      title="Build the take."
     >
       <LoopzWorkspace />
     </StudioScreen>

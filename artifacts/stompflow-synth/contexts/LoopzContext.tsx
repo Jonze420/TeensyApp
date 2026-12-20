@@ -33,6 +33,7 @@ export type LoopzLayer = LoopzLayerMetadata & { samples: Float32Array };
 export type LoopzContextValue = {
   layers: LoopzLayer[];
   phase: LoopzPhase;
+  playingLayerId: string | null;
   progress: number;
   isHydrated: boolean;
   isBusy: boolean;
@@ -40,6 +41,7 @@ export type LoopzContextValue = {
   durationSeconds: number;
   recordLayer: () => Promise<void>;
   play: () => Promise<void>;
+  playLayer: (id: string) => Promise<void>;
   stop: () => Promise<void>;
   emergencyStop: () => Promise<void>;
   clearLayer: (id: string) => Promise<void>;
@@ -82,12 +84,14 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
   const audio = useAudioEngine();
   const [layers, setLayers] = useState<LoopzLayer[]>([]);
   const [phase, setPhase] = useState<LoopzPhase>('standby');
+  const [playingLayerId, setPlayingLayerId] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [isHydrated, setIsHydrated] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const layersRef = useRef(layers);
   const phaseRef = useRef(phase);
+  const playingLayerIdRef = useRef<string | null>(null);
   const captureChunksRef = useRef<Float32Array[]>([]);
   const captureRateRef = useRef(0);
   const keepInputRef = useRef(false);
@@ -153,6 +157,10 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     fadeInPct: layer.fadeInPct,
     fadePct: layer.fadePct,
   })), []);
+  const activePlaybackLayers = useCallback((source: LoopzLayer[]) => {
+    const activeId = playingLayerIdRef.current;
+    return playbackLayers(activeId ? source.filter((layer) => layer.id === activeId) : source);
+  }, [playbackLayers]);
 
   const startClock = useCallback((startAt: number, duration: number, offset = 0, wraps = false, clickEnabled = false, bpm = 90) => {
     if (clockTimerRef.current) clearInterval(clockTimerRef.current);
@@ -179,15 +187,55 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       setError(null);
+      playingLayerIdRef.current = null;
+      setPlayingLayerId(null);
       const duration = loopDurationSeconds(studio.loopzSync ? studio.bpm : studio.loopzBpm, studio.loopzBars);
       await startLoopPlayback(playbackLayers(layersRef.current), duration, studio.loopzLevel);
       playStartRef.current = Date.now();
+      phaseRef.current = 'playing';
       setPhase('playing');
       startClock(playStartRef.current, duration, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
     } catch (cause) {
+      stopLoopPlayback();
+      playingLayerIdRef.current = null;
+      setPlayingLayerId(null);
+      phaseRef.current = 'standby';
+      setPhase('standby');
+      setProgress(0);
+      if (clockTimerRef.current) clearInterval(clockTimerRef.current);
+      clockTimerRef.current = null;
       setError(cause instanceof Error ? cause.message : 'Could not start LOOPZ playback.');
     }
   }, [playbackLayers, startClock, studio.bpm, studio.loopzBars, studio.loopzLevel, studio.loopzSync, studio.loopzBpm]);
+
+  const playLayer = useCallback(async (id: string) => {
+    const layer = layersRef.current.find((item) => item.id === id);
+    if (!layer) {
+      setError('That LOOPZ layer is no longer available.');
+      return;
+    }
+    if (phaseRef.current === 'recording' || phaseRef.current === 'overdubbing') return;
+    try {
+      setError(null);
+      await startLoopPlayback(playbackLayers([layer]), durationSeconds, studio.loopzLevel);
+      playingLayerIdRef.current = id;
+      setPlayingLayerId(id);
+      playStartRef.current = Date.now();
+      phaseRef.current = 'playing';
+      setPhase('playing');
+      startClock(playStartRef.current, durationSeconds, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
+    } catch (cause) {
+      stopLoopPlayback();
+      playingLayerIdRef.current = null;
+      setPlayingLayerId(null);
+      phaseRef.current = 'standby';
+      setPhase('standby');
+      setProgress(0);
+      if (clockTimerRef.current) clearInterval(clockTimerRef.current);
+      clockTimerRef.current = null;
+      setError(cause instanceof Error ? cause.message : `Could not preview “${layer.name}”.`);
+    }
+  }, [durationSeconds, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   const abortCapture = useCallback(async (message?: string) => {
     generationRef.current += 1;
@@ -199,7 +247,10 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
       captureStartPendingRef.current = false;
       try { await endLoopCapture(keepInputRef.current); } catch { /* The input may already have stopped. */ }
     }
+    phaseRef.current = 'standby';
     setPhase('standby');
+    playingLayerIdRef.current = null;
+    setPlayingLayerId(null);
     setProgress(0);
     stopLoopPlayback();
     if (clockTimerRef.current) clearInterval(clockTimerRef.current);
@@ -264,6 +315,9 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
       layersRef.current = next;
       setLayers(next);
       setError(null);
+      playingLayerIdRef.current = null;
+      setPlayingLayerId(null);
+      phaseRef.current = 'playing';
       setPhase('playing');
       setProgress(0);
       playStartRef.current = Date.now();
@@ -274,16 +328,21 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
         try {
           await startLoopPlayback(playbackLayers(layersRef.current), duration, studio.loopzLevel);
           playStartRef.current = Date.now();
+          playingLayerIdRef.current = null;
+          setPlayingLayerId(null);
+          phaseRef.current = 'playing';
           setPhase('playing');
           startClock(playStartRef.current, duration, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
         } catch {
           stopLoopPlayback();
+          phaseRef.current = 'standby';
           setPhase('standby');
           setProgress(0);
           if (clockTimerRef.current) clearInterval(clockTimerRef.current);
           clockTimerRef.current = null;
         }
       } else {
+        phaseRef.current = 'standby';
         setPhase('standby');
         stopLoopPlayback();
       }
@@ -327,6 +386,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
         ? Math.min(99.9, ((Date.now() - playStartRef.current) / 1000 / duration) % 1 * 100)
         : 0;
       recordingStartRef.current = Date.now();
+      phaseRef.current = isOverdub ? 'overdubbing' : 'recording';
       setPhase(isOverdub ? 'overdubbing' : 'recording');
       startClock(recordingStartRef.current, duration, recordingOffsetPctRef.current / 100, false, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
       recordingTimerRef.current = setTimeout(() => {
@@ -336,6 +396,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
       captureStartPendingRef.current = false;
       if (attempt !== generationRef.current) return;
       generationRef.current += 1;
+      phaseRef.current = isOverdub ? 'playing' : 'standby';
       setPhase(isOverdub ? 'playing' : 'standby');
       setError(cause instanceof Error ? cause.message : 'Could not start audio capture.');
       if (layersRef.current.length > 0) void play();
@@ -354,13 +415,18 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
       setLayers(next);
       void deleteLoopAudio(id).catch(() => undefined);
       if (phaseRef.current === 'playing') {
+        if (playingLayerIdRef.current === id || !next.some((layer) => layer.id === playingLayerIdRef.current)) {
+          playingLayerIdRef.current = null;
+          setPlayingLayerId(null);
+        }
         if (next.length > 0) {
-          await startLoopPlayback(playbackLayers(next), durationSeconds, studio.loopzLevel);
+          await startLoopPlayback(activePlaybackLayers(next), durationSeconds, studio.loopzLevel);
           playStartRef.current = Date.now();
           startClock(playStartRef.current, durationSeconds, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
         }
         else {
           stopLoopPlayback();
+          phaseRef.current = 'standby';
           setPhase('standby');
           setProgress(0);
         }
@@ -371,7 +437,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsBusy(false);
     }
-  }, [durationSeconds, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
+  }, [activePlaybackLayers, durationSeconds, persistMetadata, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   const duplicateLayer = useCallback(async (id: string): Promise<string | null> => {
     const source = layersRef.current.find((layer) => layer.id === id);
@@ -429,7 +495,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
 
       if (phaseRef.current === 'playing') {
         try {
-          await startLoopPlayback(playbackLayers(next), durationSeconds, studio.loopzLevel);
+          await startLoopPlayback(activePlaybackLayers(next), durationSeconds, studio.loopzLevel);
           playStartRef.current = Date.now();
           startClock(playStartRef.current, durationSeconds, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
         } catch (cause) {
@@ -445,7 +511,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
       duplicateBusyRef.current = false;
       setIsBusy(false);
     }
-  }, [durationSeconds, isBusy, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
+  }, [activePlaybackLayers, durationSeconds, isBusy, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   const updateLayer = useCallback((id: string, patch: Partial<LoopzLayerMetadata>) => {
     const next = layersRef.current.map((layer) => layer.id === id ? { ...layer, ...patch, id: layer.id, samples: layer.samples } : layer);
@@ -456,12 +522,12 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     });
     const shouldRebuildPlayback = Object.keys(patch).some((key) => key !== 'offsetPct' && key !== 'name');
     if (phaseRef.current === 'playing' && shouldRebuildPlayback) {
-      void startLoopPlayback(playbackLayers(next), durationSeconds, studio.loopzLevel).then(() => {
+      void startLoopPlayback(activePlaybackLayers(next), durationSeconds, studio.loopzLevel).then(() => {
         playStartRef.current = Date.now();
         startClock(playStartRef.current, durationSeconds, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
       }).catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not update LOOPZ playback.'));
     }
-  }, [durationSeconds, persistMetadata, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
+  }, [activePlaybackLayers, durationSeconds, persistMetadata, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   const exportPortableLayers = useCallback(async () => {
     const portable: LoopzPortableLayer[] = [];
@@ -496,13 +562,17 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
       }
       layersRef.current = restored;
       setLayers(restored);
+      playingLayerIdRef.current = null;
+      setPlayingLayerId(null);
       if (phaseRef.current === 'playing') {
         if (restored.length > 0) {
+          phaseRef.current = 'playing';
           await startLoopPlayback(playbackLayers(restored), durationSeconds, studio.loopzLevel);
           playStartRef.current = Date.now();
           startClock(playStartRef.current, durationSeconds, 0, true, studio.loopzClickEnabled, studio.loopzSync ? studio.bpm : studio.loopzBpm);
         } else {
           stopLoopPlayback();
+          phaseRef.current = 'standby';
           setPhase('standby');
           setProgress(0);
           if (clockTimerRef.current) clearInterval(clockTimerRef.current);
@@ -534,14 +604,14 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
         && previous.levelPct === current.levelPct
         && previous.bpm === current.bpm
         && previous.clickEnabled === current.clickEnabled)) return;
-    void startLoopPlayback(playbackLayers(layersRef.current), durationSeconds, studio.loopzLevel).then(() => {
+    void startLoopPlayback(activePlaybackLayers(layersRef.current), durationSeconds, studio.loopzLevel).then(() => {
       if (phaseRef.current !== 'playing') return;
       playStartRef.current = Date.now();
       startClock(playStartRef.current, durationSeconds, 0, true, current.clickEnabled, current.bpm);
     }).catch((cause) => {
       setError(cause instanceof Error ? cause.message : 'Could not update LOOPZ playback.');
     });
-  }, [durationSeconds, playbackLayers, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
+  }, [activePlaybackLayers, durationSeconds, startClock, studio.bpm, studio.loopzBpm, studio.loopzClickEnabled, studio.loopzLevel, studio.loopzSync]);
 
   useEffect(() => {
     const handleBackground = () => {
@@ -571,6 +641,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(() => ({
     layers,
     phase,
+    playingLayerId,
     progress,
     isHydrated,
     isBusy,
@@ -578,6 +649,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     durationSeconds,
     recordLayer,
     play,
+    playLayer,
     stop,
     emergencyStop,
     clearLayer,
@@ -585,7 +657,7 @@ export function LoopzProvider({ children }: { children: React.ReactNode }) {
     updateLayer,
     exportPortableLayers,
     replacePortableLayers,
-  }), [layers, phase, progress, isHydrated, isBusy, error, durationSeconds, recordLayer, play, stop, emergencyStop, clearLayer, duplicateLayer, updateLayer, exportPortableLayers, replacePortableLayers]);
+  }), [layers, phase, playingLayerId, progress, isHydrated, isBusy, error, durationSeconds, recordLayer, play, playLayer, stop, emergencyStop, clearLayer, duplicateLayer, updateLayer, exportPortableLayers, replacePortableLayers]);
 
   return <LoopzContext.Provider value={value}>{children}</LoopzContext.Provider>;
 }
