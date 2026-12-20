@@ -3,7 +3,7 @@
     "name": "StompFlow Synth",
     "slug": "stompflow-synth",
     "owner": "jonze420",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "stompflow-synth",
@@ -51,8 +51,8 @@
       "expo-asset"
     ],
     "extra": {
-      "buildRevision": 2,
-      "buildVersionLabel": "1.0.0(rev2)",
+      "buildRevision": 3,
+      "buildVersionLabel": "1.1.0(rev3)",
       "eas": {
         "projectId": "4bff87cf-a281-4683-bd55-b99249c4169d"
       }

@@ -54,6 +54,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - Keep one shared Expo Router source for iOS, Android, and web; place platform-specific development notes under `artifacts/stompflow-synth/platforms/`.
 - Preserve the root workspace lockfile and shared packages. `.easignore` and `.replitignore` exclude caches, uploads, logs, skills, guides, and generated build output without deleting workspace files.
 - Use one global revision for coordinated platform releases: `x.y.z(rev#)`. `version:next` updates iOS `buildNumber`, Android `versionCode`, Expo metadata, and the web export together; build all targets from the same source commit.
+- For iOS App Store releases through Expo Launch, `version:store -- <x.y.z>` increments the shared revision while leaving native store build numbers for Launch to assign.
 - Treat the web export as a static browser target, not an installable/offline PWA until a manifest and service-worker behavior are implemented and verified.
 
 ## Product

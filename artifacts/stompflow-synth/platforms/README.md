@@ -39,6 +39,10 @@ Each target built from that source revision uses the same label, such as
 `versionCode`, Expo config `extra`, and the web export's `build-info.json`.
 Build all platforms from the same commit to keep their revision aligned.
 
+For an App Store release through Expo Launch, use `version:store` with the
+chosen semantic version instead. It increments the shared source revision but
+leaves native build numbers unchanged because Expo Launch assigns them.
+
 ## Shared workspace inputs
 
 The build context retains the workspace manifests, lockfile, shared libraries,

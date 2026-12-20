@@ -18,15 +18,22 @@ const appConfig = JSON.parse(
   fs.readFileSync(path.join(projectRoot, 'app.json'), 'utf8'),
 ).expo;
 const expectedLabel = `${buildVersion.version}(rev${buildVersion.revision})`;
+const storeManagedBuildNumbers = buildVersion.nativeBuildNumbersManagedBy === 'expo-launch';
+const buildNumbersAreValid = storeManagedBuildNumbers
+  ? Number.isSafeInteger(Number(appConfig.ios?.buildNumber)) &&
+    Number(appConfig.ios.buildNumber) > 0 &&
+    Number.isSafeInteger(appConfig.android?.versionCode) &&
+    appConfig.android.versionCode > 0
+  : appConfig.ios?.buildNumber === String(buildVersion.revision) &&
+    appConfig.android?.versionCode === buildVersion.revision;
 
 if (
   appConfig.version !== buildVersion.version ||
-  appConfig.ios?.buildNumber !== String(buildVersion.revision) ||
-  appConfig.android?.versionCode !== buildVersion.revision ||
+  !buildNumbersAreValid ||
   appConfig.extra?.buildVersionLabel !== expectedLabel
 ) {
   throw new Error(
-    'Platform version metadata is out of sync. Run the version:next script before exporting.',
+    'Platform version metadata is out of sync. Run version:next for coordinated builds or version:store for Expo Launch.',
   );
 }
 
