@@ -64,7 +64,15 @@ export function RackWorkspace({
   const paneIds = panes.map((pane) => pane.id);
   const defaultPaneOrder = workspaceId === 'synth'
     ? [...panes].sort((a, b) => {
-      const priority: Record<string, number> = { performance: 0, arpeggiator: 1, 'voice-bank': 2, synthesis: 3, 'hardware-midi': 4 };
+      const priority: Record<string, number> = {
+        performance: 0,
+        arpeggiator: 1,
+        'voice-bank': 2,
+        'voice-engine': 3,
+        'ad202-module': 4,
+        synthesis: 5,
+        'hardware-midi': 6,
+      };
       return (priority[a.id] ?? 100) - (priority[b.id] ?? 100);
     }).map((pane) => pane.id)
     : paneIds;

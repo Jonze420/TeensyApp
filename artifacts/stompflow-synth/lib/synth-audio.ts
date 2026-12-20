@@ -5,6 +5,7 @@ import {
   releaseSynthVoice,
   setSynthVoicePitchBend,
   setSynthVoiceParameter,
+  setSynthVoiceLfoWaveform,
   type PedalboardSettings,
   type SynthVoice,
 } from '@/lib/pedalboard-graph';
@@ -36,6 +37,7 @@ const listeners = new Set<(state: AudioEngineSnapshot) => void>();
 const noteRequests = new Map<number, number>();
 const voices = new Map<number, { voice: SynthVoice; release: number }>();
 const MAX_POLYPHONY = 8;
+let activePolyphonyLimit = MAX_POLYPHONY;
 let pitchBendRangeSemitones = 2;
 let pitchBendValue = 8192;
 let runtime: AudioRuntime | null = null;
@@ -144,6 +146,19 @@ export function setSynthAudioParameter(key: keyof SynthParams, value: number) {
   for (const active of voices.values()) setSynthVoiceParameter(active.voice, key, value);
 }
 
+export function setSynthAudioLfoWaveform(waveform: SynthParams['mgWaveform']) {
+  for (const active of voices.values()) setSynthVoiceLfoWaveform(active.voice, waveform);
+}
+
+export function setSynthVoiceMode(mode: 'DW8000_POLY' | 'AD202_MONO' | 'SUB_ACID_303' | 'TEENSY_MORPH') {
+  activePolyphonyLimit = mode === 'DW8000_POLY' ? MAX_POLYPHONY : 1;
+  while (voices.size > activePolyphonyLimit) {
+    const oldestMidi = voices.keys().next().value;
+    if (oldestMidi === undefined) break;
+    stopSynthNote(oldestMidi);
+  }
+}
+
 export function startSynthNote(midi: number, params: SynthParams, velocity = 0.8): boolean {
   const request = (noteRequests.get(midi) ?? 0) + 1;
   noteRequests.set(midi, request);
@@ -158,7 +173,7 @@ export function startSynthNote(midi: number, params: SynthParams, velocity = 0.8
       if (noteRequests.get(midi) !== request) return;
       if (audioRuntime.context.state !== 'running') await audioRuntime.context.resume();
       if (noteRequests.get(midi) !== request) return;
-      while (voices.size >= MAX_POLYPHONY && !voices.has(midi)) {
+      while (voices.size >= activePolyphonyLimit && !voices.has(midi)) {
         const oldestMidi = voices.keys().next().value;
         if (oldestMidi === undefined) break;
         stopSynthNote(oldestMidi);

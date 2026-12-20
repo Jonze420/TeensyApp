@@ -3,11 +3,11 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   applyProjectBundle,
   DEFAULT_FX,
-  DEFAULT_PARAMS,
   FACTORY_PATCHES,
   FACTORY_PATTERNS,
   makeInitialState,
   makeProjectBundle,
+  normalizeSynthParams,
   parsePatchBackup,
   type SavedPatch,
   type SavedPattern,
@@ -17,6 +17,7 @@ import {
   type StudioState,
   type StoredProject,
 } from '@/constants/studio';
+import { setSynthVoiceMode } from '@/lib/synth-audio';
 
 const STORAGE_KEY = 'stompflow-mobile-state-v1';
 
@@ -84,11 +85,22 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
               activePatch: {
                 ...defaults.activePatch,
                 ...(saved.activePatch ?? {}),
-                params: { ...DEFAULT_PARAMS, ...(saved.activePatch?.params ?? {}) },
+                params: normalizeSynthParams(saved.activePatch?.params),
               },
+              voiceMode: saved.voiceMode === 'AD202_MONO' || saved.voiceMode === 'SUB_ACID_303' || saved.voiceMode === 'TEENSY_MORPH'
+                ? saved.voiceMode
+                : 'DW8000_POLY',
               fx: { ...DEFAULT_FX, ...(saved.fx ?? {}) },
               tracks: Array.isArray(saved.tracks) ? saved.tracks : defaults.tracks,
-              userPatches: Array.isArray(saved.userPatches) ? saved.userPatches : [],
+              userPatches: Array.isArray(saved.userPatches)
+                ? saved.userPatches.map((patch) => ({
+                  ...patch,
+                  engineMode: patch.engineMode === 'AD202_MONO' || patch.engineMode === 'SUB_ACID_303' || patch.engineMode === 'TEENSY_MORPH'
+                    ? patch.engineMode
+                    : 'DW8000_POLY',
+                  params: normalizeSynthParams(patch.params),
+                }))
+                : [],
               userPatterns: Array.isArray(saved.userPatterns) ? saved.userPatterns : [],
               savedProjects: Array.isArray(saved.savedProjects) ? saved.savedProjects : [],
               workspaceLayouts: normalizeWorkspaceLayouts(saved.workspaceLayouts),
@@ -115,6 +127,10 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [isHydrated, state]);
 
+  useEffect(() => {
+    setSynthVoiceMode(state.voiceMode);
+  }, [state.voiceMode]);
+
   const update = useCallback((partial: Partial<StudioState>) => {
     setState((current) => ({ ...current, ...partial }));
   }, []);
@@ -130,13 +146,16 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const selectPatch = useCallback((patch: SavedPatch) => {
+    const voiceMode = patch.engineMode ?? 'DW8000_POLY';
     setState((current) => ({
       ...current,
+      voiceMode,
       activePatch: {
         id: patch.id,
         bankCode: patch.bankCode,
         name: patch.name,
-        params: { ...DEFAULT_PARAMS, ...patch.params },
+        engineMode: voiceMode,
+        params: normalizeSynthParams(patch.params),
       },
     }));
   }, []);
@@ -151,13 +170,14 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         bankCode: `U${String(nextNumber).padStart(2, '0')}`,
         name: trimmed,
         category: 'USER',
+        engineMode: current.voiceMode,
         params: { ...current.activePatch.params },
         updatedAt: Date.now(),
       };
       return {
         ...current,
         userPatches: [patch, ...current.userPatches],
-        activePatch: { id: patch.id, bankCode: patch.bankCode, name: patch.name, params: patch.params },
+        activePatch: { id: patch.id, bankCode: patch.bankCode, name: patch.name, engineMode: patch.engineMode, params: patch.params },
       };
     });
   }, []);

@@ -17,6 +17,8 @@ export type SynthParams = {
   ampSustain: number;
   ampRelease: number;
   mgFreq: number;
+  mgDelay: number;
+  mgWaveform: 'sine' | 'triangle' | 'square' | 'sawtooth';
   mgPitchDepth: number;
   mgFilterDepth: number;
   delayTime: number;
@@ -24,11 +26,21 @@ export type SynthParams = {
   delayMix: number;
 };
 
+export type VoiceEngineMode = 'DW8000_POLY' | 'AD202_MONO' | 'SUB_ACID_303' | 'TEENSY_MORPH';
+
+export const VOICE_ENGINE_MODES: Array<{ id: VoiceEngineMode; label: string; detail: string }> = [
+  { id: 'DW8000_POLY', label: 'DW-8000 POLY', detail: 'Eight-voice DWGS' },
+  { id: 'AD202_MONO', label: 'AD-202 MONO', detail: 'Mono analog lead' },
+  { id: 'SUB_ACID_303', label: 'SUB ACID 303', detail: 'Resonant mono bass' },
+  { id: 'TEENSY_MORPH', label: 'TEENSY MORPH', detail: 'Morphing mono voice' },
+];
+
 export type SavedPatch = {
   id: string;
   bankCode: string;
   name: string;
   category: 'LEAD' | 'BASS' | 'PAD' | 'BRASS' | 'FX' | 'KEYS' | 'PLUCK' | 'USER';
+  engineMode?: VoiceEngineMode;
   params: SynthParams;
   updatedAt: number;
 };
@@ -104,6 +116,7 @@ export type ProjectBundle = {
   };
   synth: {
     engine: string;
+    voiceMode?: VoiceEngineMode;
     bankCode: string;
     patchName: string;
     params: SynthParams;
@@ -167,6 +180,7 @@ export type RackLayout = {
 
 export type StudioState = {
   activePatch: Omit<SavedPatch, 'updatedAt' | 'category'>;
+  voiceMode: VoiceEngineMode;
   userPatches: SavedPatch[];
   bpm: number;
   swing: number;
@@ -212,12 +226,27 @@ export const DEFAULT_PARAMS: SynthParams = {
   ampSustain: 0.7,
   ampRelease: 0.5,
   mgFreq: 4.5,
+  mgDelay: 0,
+  mgWaveform: 'sine',
   mgPitchDepth: 8,
   mgFilterDepth: 150,
   delayTime: 0.015,
   delayFeedback: 0.35,
   delayMix: 0.3,
 };
+
+export function normalizeSynthParams(input: unknown): SynthParams {
+  const source = typeof input === 'object' && input !== null && !Array.isArray(input)
+    ? input as Partial<SynthParams>
+    : {};
+  return {
+    ...DEFAULT_PARAMS,
+    ...source,
+    mgWaveform: source.mgWaveform === 'triangle' || source.mgWaveform === 'square' || source.mgWaveform === 'sawtooth'
+      ? source.mgWaveform
+      : 'sine',
+  };
+}
 
 const withParams = (overrides: Partial<SynthParams>): SynthParams => ({
   ...DEFAULT_PARAMS,
@@ -241,6 +270,9 @@ export const FACTORY_PATCHES: SavedPatch[] = [
   { id: 'factory-24', bankCode: '24', name: 'VOCAL PAD', category: 'PAD', params: withParams({ osc1Wave: 9, osc2Wave: 11, osc2Interval: 7, osc2Detune: 5, oscMix: 0.44, cutoff: 1900, resonance: 5, filterEnvAmount: 2.4, filterAttack: 0.28, filterDecay: 1.1, filterSustain: 0.65, filterRelease: 0.9, ampAttack: 0.22, ampDecay: 0.8, ampSustain: 0.75, ampRelease: 1.6, mgFreq: 0.3, mgPitchDepth: 12, mgFilterDepth: 500, delayTime: 0.38, delayFeedback: 0.5, delayMix: 0.42 }), updatedAt: 0 },
   { id: 'factory-25', bankCode: '25', name: 'BRASS STAB', category: 'BRASS', params: withParams({ osc1Wave: 4, osc2Wave: 6, osc2Detune: 5, oscMix: 0.28, cutoff: 3500, resonance: 6, filterEnvAmount: 6, filterAttack: 0.005, filterDecay: 0.24, filterSustain: 0.1, ampAttack: 0.005, ampDecay: 0.28, ampSustain: 0.38, ampRelease: 0.25, mgFreq: 0, mgPitchDepth: 0, mgFilterDepth: 0, delayTime: 0.11, delayFeedback: 0.18, delayMix: 0.14 }), updatedAt: 0 },
   { id: 'factory-26', bankCode: '26', name: 'LOW REED', category: 'BASS', params: withParams({ osc1Wave: 5, osc2Wave: 2, osc2Interval: -12, osc2Detune: 2, oscMix: 0.62, noiseLevel: -36, cutoff: 750, resonance: 7.8, filterEnvAmount: 4.2, filterAttack: 0.008, filterDecay: 0.42, filterSustain: 0.25, ampAttack: 0.008, ampDecay: 0.45, ampSustain: 0.42, ampRelease: 0.35, mgFreq: 1.2, mgPitchDepth: 3, mgFilterDepth: 70, delayTime: 0.09, delayFeedback: 0.1, delayMix: 0.08 }), updatedAt: 0 },
+  { id: 'engine-ad202', bankCode: 'A1', name: 'AD-202 MONO LEAD', category: 'LEAD', engineMode: 'AD202_MONO', params: withParams({ osc1Wave: 1, osc2Wave: 2, osc2Detune: 0, oscMix: 0.46, noiseLevel: -60, cutoff: 1450, resonance: 7.2, filterEnvAmount: 3.6, filterAttack: 0.01, filterDecay: 0.42, filterSustain: 0.34, filterRelease: 0.28, ampAttack: 0.005, ampDecay: 0.4, ampSustain: 0.64, ampRelease: 0.3, mgFreq: 5.4, mgDelay: 670, mgWaveform: 'sine', mgPitchDepth: 6, mgFilterDepth: 520, delayTime: 0.14, delayFeedback: 0.2, delayMix: 0.13 }), updatedAt: 0 },
+  { id: 'engine-acid303', bankCode: 'A2', name: 'SUB ACID 303', category: 'BASS', engineMode: 'SUB_ACID_303', params: withParams({ osc1Wave: 1, osc2Wave: 2, osc2Interval: -12, osc2Detune: 0, oscMix: 0.22, noiseLevel: -60, cutoff: 420, resonance: 9.2, filterEnvAmount: 4.6, filterAttack: 0.005, filterDecay: 0.28, filterSustain: 0.18, filterRelease: 0.24, ampAttack: 0.005, ampDecay: 0.3, ampSustain: 0.28, ampRelease: 0.18, mgFreq: 0.1, mgPitchDepth: 0, mgFilterDepth: 0, delayMix: 0.04 }), updatedAt: 0 },
+  { id: 'engine-teensy-morph', bankCode: 'T1', name: 'TEENSY MORPH', category: 'LEAD', engineMode: 'TEENSY_MORPH', params: withParams({ osc1Wave: 7, osc2Wave: 1, osc2Interval: 0, osc2Detune: 12, oscMix: 0.5, cutoff: 1800, resonance: 4.2, filterEnvAmount: 2.4, ampAttack: 0.02, ampDecay: 0.5, ampSustain: 0.72, ampRelease: 0.38, mgFreq: 3.8, mgDelay: 120, mgWaveform: 'triangle', mgPitchDepth: 10, mgFilterDepth: 240, delayTime: 0.2, delayFeedback: 0.32, delayMix: 0.25 }), updatedAt: 0 },
 ];
 
 const makeSteps = (length: number, active: number[], notes: string[]): PatternStep[] =>
@@ -293,6 +325,7 @@ export function makeInitialState(): StudioState {
   const pattern = FACTORY_PATTERNS[0];
   return {
     activePatch: { id: patch.id, bankCode: patch.bankCode, name: patch.name, params: { ...patch.params } },
+    voiceMode: 'DW8000_POLY',
     userPatches: [],
     bpm: pattern.bpm,
     swing: pattern.swing,
@@ -336,7 +369,8 @@ export function makeProjectBundle(
       stompLoopSync: 'stomp-loop-sync.base44.app',
     },
     synth: {
-      engine: 'DW8000',
+      engine: state.voiceMode,
+      voiceMode: state.voiceMode,
       bankCode: state.activePatch.bankCode,
       patchName: state.activePatch.name,
       params: { ...state.activePatch.params },
@@ -439,6 +473,10 @@ export function applyProjectBundle(current: StudioState, input: unknown): Studio
   }
   const synth = input.synth;
   const params = isRecord(synth.params) ? synth.params : {};
+  const rawVoiceMode = synth.voiceMode ?? synth.engine;
+  const voiceMode: VoiceEngineMode = rawVoiceMode === 'AD202_MONO' || rawVoiceMode === 'SUB_ACID_303' || rawVoiceMode === 'TEENSY_MORPH'
+    ? rawVoiceMode
+    : 'DW8000_POLY';
   const sequencer = isRecord(input.sequencer) ? input.sequencer : {};
   const arpeggiator = isRecord(input.arpeggiator) ? input.arpeggiator : {};
   const pedalboard = isRecord(input.pedalboard) ? input.pedalboard : {};
@@ -456,8 +494,10 @@ export function applyProjectBundle(current: StudioState, input: unknown): Studio
       id: `bundle-${String(synth.bankCode ?? 'U01')}`,
       bankCode: typeof synth.bankCode === 'string' ? synth.bankCode : 'U01',
       name: typeof synth.patchName === 'string' ? synth.patchName : 'BUNDLE PATCH',
-      params: { ...DEFAULT_PARAMS, ...params } as SynthParams,
+      engineMode: voiceMode,
+      params: normalizeSynthParams(params),
     },
+    voiceMode,
     bpm: boundedNumber(sequencer.bpm, current.bpm, 40, 240),
     swing: boundedNumber(sequencer.swing, current.swing, 0, 75),
     tracks: patternTracks,
@@ -489,7 +529,8 @@ export function parsePatchBackup(input: unknown): SavedPatch[] {
     bankCode: typeof patch.bankCode === 'string' ? patch.bankCode : `U${String(index + 1).padStart(2, '0')}`,
     name: typeof patch.name === 'string' ? patch.name.slice(0, 36) : `IMPORTED PATCH ${index + 1}`,
     category: 'USER' as const,
-    params: { ...DEFAULT_PARAMS, ...(isRecord(patch.params) ? patch.params : {}) } as SynthParams,
+    engineMode: patch.engineMode === 'AD202_MONO' || patch.engineMode === 'SUB_ACID_303' || patch.engineMode === 'TEENSY_MORPH' ? patch.engineMode : 'DW8000_POLY',
+    params: normalizeSynthParams(patch.params),
     updatedAt: Date.now(),
   }));
 }

@@ -114,6 +114,8 @@ export interface SynthParamsLike {
   ampSustain: number;
   ampRelease: number;
   mgFreq: number;
+  mgDelay: number;
+  mgWaveform: OscillatorType;
   mgPitchDepth: number;
   mgFilterDepth: number;
   delayTime: number;
@@ -436,7 +438,7 @@ export function createSynthVoice(
   const filterDepth = clamp(params.mgFilterDepth, 0, 4_000);
   if (lfoFrequency > 0) {
     const lfo = context.createOscillator();
-    lfo.type = 'sine';
+    lfo.type = params.mgWaveform ?? 'sine';
     lfo.frequency.value = lfoFrequency;
     for (const oscillator of oscillators) {
       const baseFrequency = oscillator.frequency.value;
@@ -451,7 +453,7 @@ export function createSynthVoice(
     lfo.connect(filterDepthGain);
     filterDepthGain.connect(filter.frequency);
     filterModGain = filterDepthGain;
-    lfo.start();
+    lfo.start(now + clamp(params.mgDelay, 0, 2_000) / 1_000);
     modulators.push(lfo);
   }
 
@@ -559,7 +561,16 @@ export function setSynthVoiceParameter(voice: SynthVoice, key: keyof SynthParams
     });
   } else if (key === 'mgFilterDepth' && voice.filterModGain) {
     voice.filterModGain.gain.value = clamp(value, 0, 4_000);
+  } else if (key === 'mgFreq') {
+    voice.modulators.forEach((modulator) => {
+      modulator.frequency.value = clamp(value, 0.1, 20);
+    });
   }
+}
+
+export function setSynthVoiceLfoWaveform(voice: SynthVoice, waveform: OscillatorType): void {
+  if (waveform !== 'sine' && waveform !== 'triangle' && waveform !== 'square' && waveform !== 'sawtooth') return;
+  voice.modulators.forEach((modulator) => { modulator.type = waveform; });
 }
 
 export function releaseSynthVoice(context: AudioContextLike, voice: SynthVoice, release: number): void {

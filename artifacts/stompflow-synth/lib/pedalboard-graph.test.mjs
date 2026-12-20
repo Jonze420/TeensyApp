@@ -7,6 +7,7 @@ import {
   createSynthVoice,
   PEDALBOARD_SIGNAL_ORDER,
   releaseSynthVoice,
+  setSynthVoiceLfoWaveform,
   setSynthVoicePitchBend,
   setSynthVoiceParameter,
 } from './pedalboard-graph.ts';
@@ -59,7 +60,7 @@ class FakeOscillator extends FakeNode {
   type = 'sine';
   periodicWave = null;
   setPeriodicWave(wave) { this.periodicWave = wave; }
-  start() {}
+  start(time) { this.startTime = time; }
   stop() {}
 }
 
@@ -261,7 +262,11 @@ test('overdrive changes saturation and the output limiter stays below full scale
 });
 
 test('factory voice menu contains distinct playable patches with audition controls', () => {
-  assert.equal(FACTORY_PATCHES.length, 16);
+  assert.equal(FACTORY_PATCHES.length, 19);
+  assert.deepEqual(
+    FACTORY_PATCHES.filter((patch) => patch.engineMode).map((patch) => patch.engineMode),
+    ['AD202_MONO', 'SUB_ACID_303', 'TEENSY_MORPH'],
+  );
   const signatures = FACTORY_PATCHES.map(({ params }) => [
     params.osc1Wave, params.osc2Wave, params.osc2Interval, params.osc2Detune,
     params.oscMix, params.cutoff, params.ampAttack, params.ampDecay, params.ampSustain,
@@ -275,6 +280,8 @@ test('factory voice menu contains distinct playable patches with audition contro
   const bell = createSynthVoice(context, destination, 60, FACTORY_PATCHES[1].params);
   const windPatch = FACTORY_PATCHES.find((patch) => patch.name === 'SPACE WIND');
   const wind = createSynthVoice(context, destination, 60, windPatch.params);
+  const ad202Patch = FACTORY_PATCHES.find((patch) => patch.engineMode === 'AD202_MONO');
+  const ad202 = createSynthVoice(context, destination, 60, ad202Patch.params);
 
   assert.equal(brass.oscillators.length, 2);
   assert.notDeepEqual(brass.oscillators[0].periodicWave.imag, bell.oscillators[0].periodicWave.imag);
@@ -283,6 +290,10 @@ test('factory voice menu contains distinct playable patches with audition contro
   assert.ok(wind.delayFeedback);
   assert.equal(wind.delayFeedback.gain.value, windPatch.params.delayFeedback);
   assert.ok(wind.filter.frequency.events.some(([type]) => type === 'ramp'));
+  assert.equal(ad202.modulators[0].type, 'sine');
+  assert.equal(ad202.modulators[0].startTime, ad202Patch.params.mgDelay / 1000);
+  setSynthVoiceLfoWaveform(ad202, 'square');
+  assert.equal(ad202.modulators[0].type, 'square');
   assert.ok(wind.delayNodes.some((node) => node.connections.includes(destination)));
 });
 

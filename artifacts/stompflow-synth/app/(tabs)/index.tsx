@@ -9,7 +9,9 @@ import { HardwareMidiPanel } from '@/components/HardwareMidiPanel';
 import { PerformanceWheelControls } from '@/components/PerformanceWheelControls';
 import { useMidi } from '@/contexts/MidiContext';
 import { useStudio } from '@/contexts/StudioContext';
-import { setSynthAudioParameter, startSynthNote, stopSynthNote } from '@/lib/synth-audio';
+import { setSynthAudioLfoWaveform, setSynthAudioParameter, startSynthNote, stopSynthNote } from '@/lib/synth-audio';
+import { ParameterSlider } from '@/components/ParameterSlider';
+import { VOICE_ENGINE_MODES } from '@/constants/studio';
 import { useColors } from '@/hooks/useColors';
 
 const CHROMATIC_NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -28,8 +30,10 @@ export default function InstrumentScreen() {
   const activeArpNote = React.useRef<number | null>(null);
   const patches = [...factoryPatches, ...state.userPatches];
   const currentParams = state.activePatch.params;
-  const currentParamsRef = useRef(currentParams);
-  currentParamsRef.current = currentParams;
+  const currentParamsRef = useRef<Record<string, number>>({});
+  currentParamsRef.current = Object.fromEntries(
+    Object.entries(currentParams).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
+  );
 
   const auditionVoice = (patch: (typeof patches)[number]) => {
     if (voicePreviewTimer.current) clearTimeout(voicePreviewTimer.current);
@@ -52,6 +56,10 @@ export default function InstrumentScreen() {
   React.useEffect(() => {
     if (midi.isConnected) midi.sendPatchParameters(currentParamsRef.current);
   }, [midi.activeTransport, midi.selectedUsbOutputId, state.activePatch.id]);
+
+  React.useEffect(() => {
+    setSynthAudioLfoWaveform(currentParams.mgWaveform);
+  }, [currentParams.mgWaveform]);
 
   React.useEffect(() => {
     if (state.arpMode === 'OFF') {
@@ -147,6 +155,15 @@ export default function InstrumentScreen() {
     setSynthAudioParameter(key, value);
     midi.sendParameter(key, value);
   };
+  const changeLfoWaveform = (waveform: typeof currentParams.mgWaveform) => {
+    update({
+      activePatch: {
+        ...state.activePatch,
+        params: { ...currentParams, mgWaveform: waveform },
+      },
+    });
+    setSynthAudioLfoWaveform(waveform);
+  };
 
   const rackPanes: RackPaneDefinition[] = [
     {
@@ -212,6 +229,112 @@ export default function InstrumentScreen() {
               })}
             </View>
           ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'voice-engine',
+      title: 'Voice Architecture',
+      children: (
+        <>
+          <Text style={[styles.hint, { color: colors.mutedForeground, marginBottom: 9 }]}>
+            Select a voice module. Mono engines use one active voice; DW-8000 keeps eight-voice polyphony.
+          </Text>
+          <View style={styles.engineGrid}>
+            {VOICE_ENGINE_MODES.map((engine) => {
+              const selected = state.voiceMode === engine.id;
+              const enginePatch = factoryPatches.find((patch) => patch.engineMode === engine.id);
+              return (
+                <Pressable
+                  key={engine.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Select ${engine.label}. ${engine.detail}`}
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    if (enginePatch) selectPatch(enginePatch);
+                    else if (state.voiceMode !== engine.id) selectPatch(factoryPatches[0]);
+                  }}
+                  testID={`voice-engine-${engine.id.toLowerCase()}`}
+                  style={({ pressed }) => [
+                    styles.engineOption,
+                    {
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor: selected ? colors.accent : colors.muted,
+                      opacity: pressed ? 0.72 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.engineLabel, { color: selected ? colors.primary : colors.foreground }]}>{engine.label}</Text>
+                  <Text style={[styles.engineDetail, { color: colors.mutedForeground }]}>{engine.detail}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ),
+    },
+    {
+      id: 'ad202-module',
+      title: 'AD-202 Mono Synth',
+      leading: <Ionicons name="pulse-outline" size={15} color={colors.secondary} />,
+      children: (
+        <>
+          <View style={styles.moduleGroup}>
+            <Text style={[styles.moduleHeading, { color: colors.secondary }]}>LFO · MODULATION GENERATOR</Text>
+            <View style={styles.lfoWaveRow}>
+              {(['sine', 'triangle', 'square', 'sawtooth'] as const).map((waveform) => {
+                const selected = currentParams.mgWaveform === waveform;
+                return (
+                  <Pressable
+                    key={waveform}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Set LFO waveform to ${waveform}`}
+                    accessibilityState={{ selected }}
+                    onPress={() => changeLfoWaveform(waveform)}
+                    testID={`ad202-lfo-wave-${waveform}`}
+                    style={[
+                      styles.waveButton,
+                      {
+                        borderColor: selected ? colors.primary : colors.border,
+                        backgroundColor: selected ? colors.accent : colors.card,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.waveButtonText, { color: selected ? colors.primary : colors.mutedForeground }]}>
+                      {waveform === 'sine' ? '∿' : waveform === 'triangle' ? '△' : waveform === 'square' ? '□' : '／'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.sliderGrid}>
+              <ParameterSlider label="LFO RATE" value={currentParams.mgFreq} min={0.1} max={20} step={0.1} suffix=" Hz" onChange={(value) => changeParam('mgFreq', value)} testID="ad202-lfo-rate" />
+              <ParameterSlider label="LFO DELAY" value={currentParams.mgDelay} min={0} max={2000} step={10} suffix=" ms" onChange={(value) => changeParam('mgDelay', value)} testID="ad202-lfo-delay" />
+              <ParameterSlider label="PITCH DEPTH" value={currentParams.mgPitchDepth} min={0} max={100} step={1} suffix=" ct" onChange={(value) => changeParam('mgPitchDepth', value)} testID="ad202-lfo-pitch-depth" />
+              <ParameterSlider label="FILTER DEPTH" value={currentParams.mgFilterDepth} min={0} max={2000} step={10} suffix=" Hz" onChange={(value) => changeParam('mgFilterDepth', value)} testID="ad202-lfo-filter-depth" />
+            </View>
+          </View>
+          <View style={styles.moduleGroup}>
+            <Text style={[styles.moduleHeading, { color: colors.secondary }]}>SOURCE MIXER · DWGS OSCILLATORS</Text>
+            <View style={styles.sliderGrid}>
+              <ParameterSlider label="OSC 1 DWGS WAVE" value={currentParams.osc1Wave} min={1} max={16} step={1} formatValue={(value) => `WAVE ${value}`} onChange={(value) => changeParam('osc1Wave', value)} testID="ad202-osc1-wave" />
+              <ParameterSlider label="OSC 2 DWGS WAVE" value={currentParams.osc2Wave} min={1} max={16} step={1} formatValue={(value) => `WAVE ${value}`} onChange={(value) => changeParam('osc2Wave', value)} testID="ad202-osc2-wave" />
+              <ParameterSlider label="OSC MIX" value={currentParams.oscMix} min={0} max={1} step={0.01} formatValue={(value) => `${Math.round(value * 100)}%`} onChange={(value) => changeParam('oscMix', value)} testID="ad202-osc-mix" />
+              <ParameterSlider label="NOISE" value={currentParams.noiseLevel} min={-60} max={0} step={1} suffix=" dB" onChange={(value) => changeParam('noiseLevel', value)} testID="ad202-noise-level" />
+            </View>
+          </View>
+          <View style={styles.moduleGroup}>
+            <Text style={[styles.moduleHeading, { color: colors.secondary }]}>VCF · VCA ENVELOPES</Text>
+            <View style={styles.sliderGrid}>
+              <ParameterSlider label="FILTER CUTOFF" value={currentParams.cutoff} min={40} max={12000} step={10} formatValue={(value) => `${Math.round(value)} Hz`} onChange={(value) => changeParam('cutoff', value)} testID="ad202-filter-cutoff" />
+              <ParameterSlider label="RESONANCE" value={currentParams.resonance} min={0} max={15} step={0.1} formatValue={(value) => value.toFixed(1)} onChange={(value) => changeParam('resonance', value)} testID="ad202-filter-resonance" />
+              <ParameterSlider label="FILTER EG AMOUNT" value={currentParams.filterEnvAmount} min={0} max={5} step={0.1} formatValue={(value) => `${value.toFixed(1)} oct`} onChange={(value) => changeParam('filterEnvAmount', value)} testID="ad202-filter-env-amount" />
+              <ParameterSlider label="AMP ATTACK" value={currentParams.ampAttack} min={0.005} max={3} step={0.01} formatValue={(value) => `${value.toFixed(2)} s`} onChange={(value) => changeParam('ampAttack', value)} testID="ad202-amp-attack" />
+              <ParameterSlider label="AMP DECAY" value={currentParams.ampDecay} min={0.01} max={4} step={0.02} formatValue={(value) => `${value.toFixed(2)} s`} onChange={(value) => changeParam('ampDecay', value)} testID="ad202-amp-decay" />
+              <ParameterSlider label="AMP SUSTAIN" value={currentParams.ampSustain} min={0} max={1} step={0.01} formatValue={(value) => `${Math.round(value * 100)}%`} onChange={(value) => changeParam('ampSustain', value)} testID="ad202-amp-sustain" />
+              <ParameterSlider label="AMP RELEASE" value={currentParams.ampRelease} min={0.01} max={4} step={0.02} formatValue={(value) => `${value.toFixed(2)} s`} onChange={(value) => changeParam('ampRelease', value)} testID="ad202-amp-release" />
+            </View>
+          </View>
         </>
       ),
     },
@@ -311,12 +434,12 @@ export default function InstrumentScreen() {
       children: (
         <>
           <View style={styles.parameterGrid}>
-            <Stepper label="Cutoff" value={Math.round(currentParams.cutoff)} min={40} max={12000} step={100} suffix=" Hz" onChange={(value) => changeParam('cutoff', value)} testID="param-cutoff" />
-            <Stepper label="Resonance" value={Number(currentParams.resonance.toFixed(1))} min={0} max={15} step={0.5} onChange={(value) => changeParam('resonance', value)} testID="param-resonance" />
-            <Stepper label="OSC blend" value={Math.round(currentParams.oscMix * 100)} min={0} max={100} step={5} suffix="%" onChange={(value) => changeParam('oscMix', value / 100)} testID="param-osc-mix" />
-            <Stepper label="Attack" value={Number(currentParams.ampAttack.toFixed(2))} min={0.005} max={3} step={0.05} suffix=" s" onChange={(value) => changeParam('ampAttack', value)} testID="param-attack" />
-            <Stepper label="Release" value={Number(currentParams.ampRelease.toFixed(2))} min={0.01} max={4} step={0.05} suffix=" s" onChange={(value) => changeParam('ampRelease', value)} testID="param-release" />
-            <Stepper label="OSC 1 wave" value={currentParams.osc1Wave} min={1} max={16} step={1} onChange={(value) => changeParam('osc1Wave', value)} testID="param-wave" />
+            <ParameterSlider label="CUTOFF" value={currentParams.cutoff} min={40} max={12000} step={100} formatValue={(value) => `${Math.round(value)} Hz`} onChange={(value) => changeParam('cutoff', value)} testID="param-cutoff" />
+            <ParameterSlider label="RESONANCE" value={currentParams.resonance} min={0} max={15} step={0.5} formatValue={(value) => value.toFixed(1)} onChange={(value) => changeParam('resonance', value)} testID="param-resonance" />
+            <ParameterSlider label="OSC BLEND" value={currentParams.oscMix} min={0} max={1} step={0.05} formatValue={(value) => `${Math.round(value * 100)}%`} onChange={(value) => changeParam('oscMix', value)} testID="param-osc-mix" />
+            <ParameterSlider label="ATTACK" value={currentParams.ampAttack} min={0.005} max={3} step={0.05} formatValue={(value) => `${value.toFixed(2)} s`} onChange={(value) => changeParam('ampAttack', value)} testID="param-attack" />
+            <ParameterSlider label="RELEASE" value={currentParams.ampRelease} min={0.01} max={4} step={0.05} formatValue={(value) => `${value.toFixed(2)} s`} onChange={(value) => changeParam('ampRelease', value)} testID="param-release" />
+            <ParameterSlider label="OSC 1 WAVE" value={currentParams.osc1Wave} min={1} max={16} step={1} formatValue={(value) => `WAVE ${value}`} onChange={(value) => changeParam('osc1Wave', value)} testID="param-wave" />
           </View>
           <View style={styles.noteLink}>
             <Ionicons name="save-outline" size={16} color={colors.secondary} />
@@ -431,6 +554,16 @@ const styles = StyleSheet.create({
   keyLabel: { fontFamily: 'Inter_700Bold', fontSize: 11 },
   audioNote: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16 },
   parameterGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginBottom: 10 },
+  engineGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  engineOption: { minHeight: 56, flexGrow: 1, flexBasis: 145, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, justifyContent: 'center', gap: 4 },
+  engineLabel: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 0.45 },
+  engineDetail: { fontFamily: 'Inter_400Regular', fontSize: 10 },
+  moduleGroup: { marginTop: 6, marginBottom: 13, gap: 8 },
+  moduleHeading: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.75 },
+  lfoWaveRow: { flexDirection: 'row', gap: 7 },
+  waveButton: { minWidth: 42, minHeight: 38, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  waveButtonText: { fontSize: 18, fontFamily: 'Inter_700Bold' },
+  sliderGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 5 },
   noteLink: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12 },
   arpMode: { flexBasis: '100%', marginTop: 4 },
   arpButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
