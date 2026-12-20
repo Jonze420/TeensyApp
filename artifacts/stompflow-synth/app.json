@@ -3,14 +3,14 @@
     "name": "StompFlow Synth",
     "slug": "stompflow-synth",
     "owner": "stompflow.org",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "default",
     "newArchEnabled": true,
     "icon": "./assets/images/icon.png",
     "scheme": "stompflow-synth",
     "userInterfaceStyle": "dark",
     "ios": {
-      "bundleIdentifier": "org.stompflow.synth",
+      "bundleIdentifier": "com.stompflow.synth",
       "supportsTablet": true
     },
     "android": {
