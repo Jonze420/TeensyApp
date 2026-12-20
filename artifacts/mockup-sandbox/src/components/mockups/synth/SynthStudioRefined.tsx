@@ -24,6 +24,9 @@ const sections = ["Synth", "Sequence", "Effects", "LOOPZ", "Library", "Projects"
 type Section = typeof sections[number];
 type MenuName = "Input" | "Output" | "Save" | "Load" | null;
 type WheelSize = "compact" | "standard" | "large";
+type LoopLayer = { id: string; name: string; durationMs: number; muted: boolean; offsetPct: number };
+type LoopzPhase = "idle" | "recording" | "overdubbing" | "playing";
+const formatLoopDuration = (durationMs: number) => `0:${(durationMs / 1000).toFixed(1).padStart(4, "0")}`;
 
 const steps = [
   [0, 4, 8, 12],
@@ -49,9 +52,24 @@ export default function SynthStudioRefined() {
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<number | null>(null);
   const [toast, setToast] = useState("");
-  const [layers, setLayers] = useState(["Glass lead", "Room take 02", "Low pulse"]);
-  const [mutedLayers, setMutedLayers] = useState<string[]>(["Low pulse"]);
+  const [layers, setLayers] = useState<LoopLayer[]>([
+    { id: "glass-lead", name: "Glass lead", durationMs: 8400, muted: false, offsetPct: 6 },
+    { id: "room-take-02", name: "Room take 02", durationMs: 12000, muted: false, offsetPct: 39 },
+    { id: "low-pulse", name: "Low pulse", durationMs: 8400, muted: true, offsetPct: 72 },
+  ]);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>("glass-lead");
+  const [layerMenuId, setLayerMenuId] = useState<string | null>(null);
+  const [offsetLayerId, setOffsetLayerId] = useState<string | null>(null);
+  const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
+  const [draftLayerName, setDraftLayerName] = useState("");
+  const [loopzPhase, setLoopzPhase] = useState<LoopzPhase>("idle");
+  const [loopzBpm, setLoopzBpm] = useState(124);
+  const [loopzBars, setLoopzBars] = useState(2);
+  const [loopzClick, setLoopzClick] = useState(false);
+  const [sessionDrawerOpen, setSessionDrawerOpen] = useState(false);
   const dragOrigin = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const loopRingRef = useRef<HTMLDivElement | null>(null);
+  const ringDragRef = useRef<{ id: string; angleDelta: number } | null>(null);
   const [deckPosition, setDeckPosition] = useState({ left: 50, top: 54 });
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const voice = voices[voiceIndex];
@@ -68,8 +86,13 @@ export default function SynthStudioRefined() {
       version: "4.2.0",
       projectName: "Midnight / Pass 01",
       synth: { bankCode: voice[0], patchName: voice[1] },
-      sequencer: { bpm: 124, ppqn: 24, steps },
-      loopz: { layers: layers.map((name, index) => ({ name, muted: mutedLayers.includes(name), offsetPct: index * 18 })) },
+      sequencer: { bpm: loopzBpm, ppqn: 24, steps },
+      loopz: {
+        bpm: loopzBpm,
+        bars: loopzBars,
+        clickEnabled: loopzClick,
+        layers: layers.map(({ name, muted, offsetPct, durationMs }) => ({ name, muted, offsetPct, durationMs })),
+      },
     };
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
@@ -81,8 +104,133 @@ export default function SynthStudioRefined() {
     notify("StompFlow .420 project saved");
   };
 
-  const toggleLayerMute = (name: string) => {
-    setMutedLayers((current) => current.includes(name) ? current.filter((item) => item !== name) : [...current, name]);
+  const toggleLayerMute = (id: string) => setLayers((current) => current.map((layer) => layer.id === id ? { ...layer, muted: !layer.muted } : layer));
+  const updateLayer = (id: string, patch: Partial<LoopLayer>) => setLayers((current) => current.map((layer) => layer.id === id ? { ...layer, ...patch } : layer));
+  const renameLayer = (id: string) => {
+    const name = draftLayerName.trim();
+    if (!name) {
+      notify("Track name cannot be empty");
+      return;
+    }
+    updateLayer(id, { name });
+    setEditingLayerId(null);
+    notify("LOOPZ track renamed");
+  };
+  const duplicateLayer = (id: string) => {
+    const source = layers.find((layer) => layer.id === id);
+    if (!source || layers.length >= 8) {
+      notify("LOOPZ supports up to 8 layers");
+      return;
+    }
+    const copy = { ...source, id: `${source.id}-copy-${layers.length + 1}`, name: `${source.name} copy`, muted: false, offsetPct: (source.offsetPct + 12) % 100 };
+    setLayers((current) => [...current, copy]);
+    setSelectedLayerId(copy.id);
+    setLayerMenuId(null);
+    notify(`${copy.name} added`);
+  };
+  const addLayer = () => {
+    if (layers.length >= 8) {
+      notify("LOOPZ supports up to 8 layers");
+      return;
+    }
+    const layer = {
+      id: `loop-layer-${Date.now()}`,
+      name: `Layer ${String(layers.length + 1).padStart(2, "0")}`,
+      durationMs: 8400,
+      muted: false,
+      offsetPct: 0,
+    };
+    setLayers((current) => [...current, layer]);
+    setSelectedLayerId(layer.id);
+    notify("New LOOPZ layer added");
+  };
+  const deleteLayer = (id: string) => {
+    const remaining = layers.filter((layer) => layer.id !== id);
+    setLayers(remaining);
+    if (selectedLayerId === id) setSelectedLayerId(remaining[0]?.id ?? null);
+    if (offsetLayerId === id) setOffsetLayerId(null);
+    setLayerMenuId(null);
+    notify("LOOPZ layer removed");
+  };
+  const openLayerRename = (layer: LoopLayer) => {
+    setDraftLayerName(layer.name);
+    setEditingLayerId(layer.id);
+    setLayerMenuId(null);
+  };
+  const getRingAngle = (event: ReactPointerEvent<HTMLElement>) => {
+    const rect = loopRingRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const angle = Math.atan2(event.clientX - centerX, centerY - event.clientY) / (Math.PI * 2);
+    return (angle + 1) % 1;
+  };
+  const startRingDrag = (layer: LoopLayer, event: ReactPointerEvent<HTMLElement>) => {
+    event.preventDefault();
+    const pointerAngle = getRingAngle(event);
+    if (pointerAngle === null) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    let angleDelta = layer.offsetPct / 100 - pointerAngle;
+    if (angleDelta > 0.5) angleDelta -= 1;
+    if (angleDelta < -0.5) angleDelta += 1;
+    ringDragRef.current = { id: layer.id, angleDelta };
+    setSelectedLayerId(layer.id);
+  };
+  const moveRingDrag = (layerId: string, event: ReactPointerEvent<HTMLElement>) => {
+    const drag = ringDragRef.current;
+    if (!drag || drag.id !== layerId || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const pointerAngle = getRingAngle(event);
+    if (pointerAngle === null) return;
+    const offsetPct = Math.round((((pointerAngle + drag.angleDelta) % 1 + 1) % 1) * 100);
+    updateLayer(layerId, { offsetPct });
+  };
+  const finishRingDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    ringDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+  const startLoopzRecord = () => {
+    if (loopzPhase === "recording") {
+      setLoopzPhase("idle");
+      setRecording(false);
+      notify("Demo take stopped; preview captures no audio");
+      return;
+    }
+    setLoopzPhase("recording");
+    setRecording(true);
+    setPlaying(false);
+    notify("Demo record state; preview captures no audio");
+  };
+  const startLoopzOverdub = () => {
+    if (!layers.length) {
+      notify("Record a loop before overdubbing");
+      return;
+    }
+    if (loopzPhase === "overdubbing") {
+      setLoopzPhase("idle");
+      setRecording(false);
+      notify("Demo overdub stopped; preview captures no audio");
+      return;
+    }
+    setLoopzPhase("overdubbing");
+    setRecording(true);
+    setPlaying(false);
+    notify("Demo overdub state; preview captures no audio");
+  };
+  const playLoopz = () => {
+    if (!layers.length) {
+      notify("Add a loop layer before playback");
+      return;
+    }
+    setLoopzPhase("playing");
+    setPlaying(true);
+    setRecording(false);
+    notify("LOOPZ playback started");
+  };
+  const stopLoopz = () => {
+    setLoopzPhase("idle");
+    setPlaying(false);
+    setRecording(false);
+    notify("LOOPZ stopped");
   };
 
   const startDeckDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -232,7 +380,107 @@ export default function SynthStudioRefined() {
   const otherWorkspace = () => {
     if (section === "Sequence") return <section className="sf-panel sf-sequencer"><div className="sf-panel-heading"><div><span className="sf-eyebrow">JAMFLOW AD-202 · 24 PPQN</span><h2>Step sequencer</h2></div><span className="sf-live-tag">124 BPM</span></div>{steps.map((activeSteps, track) => <div className="sf-step-row" key={track}><b>{["KICK", "SNARE", "HAT", "PERC"][track]}</b>{Array.from({ length: 16 }, (_, index) => <button key={index} className={activeSteps.includes(index) ? "on" : ""} aria-label={`Track ${track + 1}, step ${index + 1}`} />)}</div>)}</section>;
     if (section === "Effects") return <section className="sf-panel"><div className="sf-panel-heading"><div><span className="sf-eyebrow">SHARED SIGNAL PATH</span><h2>Pedalboard</h2></div><span className="sf-live-tag">SYNTH → FX → MASTER</span></div><div className="sf-effects-grid">{["Overdrive", "Stereo chorus", "Reverb", "Master limiter"].map((name, index) => <div className="sf-effect" key={name}><span>0{index + 1} / STOMPFLOW</span><b>{name}</b><input type="range" min="0" max="100" defaultValue={[58, 34, 42, 82][index]} /></div>)}</div></section>;
-    if (section === "LOOPZ") return <section className="sf-panel sf-loopz"><div className="sf-panel-heading"><div><span className="sf-eyebrow">LOCAL SESSION · .420 PROJECT</span><h2>LOOPZ layers</h2></div><button className="sf-record-button" onClick={() => { setRecording((current) => !current); notify(recording ? "Demo take stopped; preview captures no audio" : "Demo record state; preview captures no audio"); }}>● {recording ? "STOP TAKE" : "RECORD TAKE"}</button></div><div className="sf-loopz-body"><div className="sf-loop-ring"><div className="sf-ring-center"><b>{recording ? "REC" : "124"}</b><span>{recording ? "PREVIEW" : "BPM"}</span></div>{layers.map((name, index) => <i key={name} style={{ transform: `rotate(${index * (360 / Math.max(1, layers.length))}deg) translateY(-74px)` }} />)}</div><div className="sf-layer-list">{layers.map((name, index) => <div className="sf-layer-row" key={name}><button className="sf-layer-play" aria-label={`Select ${name}`}>▶</button><div><b>{name}</b><small>{index === 1 ? "0:12.0" : "0:08.4"} · {mutedLayers.includes(name) ? "MUTED" : "READY"}</small></div><button className={mutedLayers.includes(name) ? "muted" : ""} aria-label={`${mutedLayers.includes(name) ? "Unmute" : "Mute"} ${name}`} onClick={() => toggleLayerMute(name)}>{mutedLayers.includes(name) ? "M" : "S"}</button></div>)}<button className="sf-add-layer" onClick={() => setLayers((items) => items.length >= 8 ? items : [...items, `Layer ${String(items.length + 1).padStart(2, "0")}`])}>+ ADD LAYER</button></div></div><p className="sf-prototype-note">Audio capture is not active in this visual preview. Session layers belong in the StompFlow .420 project.</p></section>;
+    if (section === "LOOPZ") return (
+      <section className="sf-panel sf-loopz">
+        <div className="sf-panel-heading">
+          <div><span className="sf-eyebrow">LOCAL SESSION · .420 PROJECT</span><h2>LOOPZ layers</h2></div>
+          <div className="sf-loopz-actions">
+            <span className="sf-track-count">{layers.length} / 8 TRACKS</span>
+            <button className="sf-session-toggle" aria-expanded={sessionDrawerOpen} onClick={() => setSessionDrawerOpen((open) => !open)}>▤ SESSION</button>
+          </div>
+        </div>
+        <div className="sf-loopz-toolbar">
+          <div className="sf-loopz-settings">
+            <label className="sf-loopz-tempo"><span>TEMPO</span><input aria-label="LOOPZ tempo" type="range" min="40" max="240" value={loopzBpm} onChange={(event) => setLoopzBpm(Number(event.target.value))} /><b>{loopzBpm}<small>BPM</small></b></label>
+            <div className="sf-loopz-bars" role="group" aria-label="Loop length in bars"><span>BARS</span>{[1, 2, 4, 8].map((bars) => <button key={bars} aria-pressed={loopzBars === bars} className={loopzBars === bars ? "selected" : ""} onClick={() => setLoopzBars(bars)}>{bars}</button>)}</div>
+            <button className={`sf-click-toggle ${loopzClick ? "selected" : ""}`} aria-pressed={loopzClick} onClick={() => setLoopzClick((enabled) => !enabled)}>◉ CLICK {loopzClick ? "ON" : "OFF"}</button>
+          </div>
+          <div className="sf-loopz-transport">
+            <button className={`record ${loopzPhase === "recording" ? "active" : ""}`} aria-pressed={loopzPhase === "recording"} onClick={startLoopzRecord}>● {loopzPhase === "recording" ? "STOP REC" : "RECORD"}</button>
+            <button className={`overdub ${loopzPhase === "overdubbing" ? "active" : ""}`} aria-pressed={loopzPhase === "overdubbing"} disabled={!layers.length} onClick={startLoopzOverdub}>◉ {loopzPhase === "overdubbing" ? "STOP OVERDUB" : "OVERDUB"}</button>
+            <button className={`play ${loopzPhase === "playing" ? "active" : ""}`} aria-pressed={loopzPhase === "playing"} disabled={!layers.length} onClick={playLoopz}>▶ {loopzPhase === "playing" ? "PLAYING" : "PLAY"}</button>
+            <button className="stop" onClick={stopLoopz}>■ STOP</button>
+          </div>
+        </div>
+        {sessionDrawerOpen && (
+          <div className="sf-loopz-session-drawer">
+            <div><span className="sf-eyebrow">LOCAL .420 SESSION</span><b>Midnight / Pass 01</b><small>{loopzBpm} BPM · {loopzBars} bars · {layers.length} layers</small></div>
+            <button onClick={saveProject}>SAVE .420</button>
+            <button className="close" aria-label="Close session drawer" onClick={() => setSessionDrawerOpen(false)}>×</button>
+          </div>
+        )}
+        <div className="sf-loopz-body">
+          <div className="sf-loop-ring" ref={loopRingRef}>
+            <div className="sf-ring-center"><b>{loopzPhase === "recording" || loopzPhase === "overdubbing" ? "REC" : loopzPhase === "playing" ? "RUN" : loopzBpm}</b><span>{loopzPhase === "overdubbing" ? "OVERDUB" : loopzPhase === "recording" ? "TAKE" : loopzPhase === "playing" ? "PLAYING" : "BPM"}</span></div>
+            {layers.map((layer, index) => (
+              <i
+                key={layer.id}
+                className={`sf-ring-handle ${selectedLayerId === layer.id ? "selected" : ""} ${layer.muted ? "muted" : ""}`}
+                role="slider"
+                tabIndex={0}
+                aria-label={`${layer.name} start offset`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={layer.offsetPct}
+                aria-valuetext={`${layer.offsetPct}% of loop`}
+                onPointerDown={(event) => startRingDrag(layer, event)}
+                onPointerMove={(event) => moveRingDrag(layer.id, event)}
+                onPointerUp={finishRingDrag}
+                onPointerCancel={finishRingDrag}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowLeft" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  setSelectedLayerId(layer.id);
+                  const step = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : -1;
+                  updateLayer(layer.id, { offsetPct: (layer.offsetPct + step + 100) % 100 });
+                }}
+                title={`Drag ${layer.name} to change its start offset`}
+                style={{ transform: `rotate(${layer.offsetPct * 3.6}deg) translateY(-74px)` }}
+              ><span>{String(index + 1).padStart(2, "0")}</span></i>
+            ))}
+          </div>
+          <div className="sf-layer-list">
+            {layers.map((layer, index) => (
+              <div className="sf-layer-item" key={layer.id}>
+                <div className={`sf-layer-row ${selectedLayerId === layer.id ? "selected" : ""}`}>
+                  <button className="sf-layer-play" aria-label={`Select ${layer.name}`} aria-pressed={selectedLayerId === layer.id} onClick={() => { setSelectedLayerId(layer.id); notify(`${layer.name} selected`); }}>▶</button>
+                  <div className="sf-layer-copy">
+                    {editingLayerId === layer.id ? (
+                      <form className="sf-layer-rename" onSubmit={(event) => { event.preventDefault(); renameLayer(layer.id); }}>
+                        <input autoFocus aria-label={`Rename ${layer.name}`} value={draftLayerName} onChange={(event) => setDraftLayerName(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setEditingLayerId(null); }} />
+                        <button type="submit">SAVE</button>
+                        <button type="button" onClick={() => setEditingLayerId(null)}>CANCEL</button>
+                      </form>
+                    ) : (
+                      <><b>{layer.name}</b><small>{formatLoopDuration(layer.durationMs)} · {layer.muted ? "MUTED" : "READY"}</small></>
+                    )}
+                  </div>
+                  <button className={`sf-layer-mute ${layer.muted ? "muted" : ""}`} aria-label={`${layer.muted ? "Unmute" : "Mute"} ${layer.name}`} aria-pressed={layer.muted} onClick={() => toggleLayerMute(layer.id)}>M</button>
+                  <button className="sf-layer-menu-toggle" aria-label={`Edit ${layer.name}`} aria-haspopup="menu" aria-expanded={layerMenuId === layer.id} aria-controls={`sf-loopz-menu-${layer.id}`} onClick={() => setLayerMenuId((current) => current === layer.id ? null : layer.id)}>•••</button>
+                </div>
+                {layerMenuId === layer.id && (
+                  <div id={`sf-loopz-menu-${layer.id}`} className="sf-layer-menu" role="menu" aria-label={`${layer.name} editing menu`}>
+                    <button role="menuitem" onClick={() => openLayerRename(layer)}>RENAME</button>
+                    <button role="menuitem" onClick={() => { setSelectedLayerId(layer.id); setOffsetLayerId((current) => current === layer.id ? null : layer.id); setLayerMenuId(null); }}>START OFFSET</button>
+                    <button role="menuitem" disabled={layers.length >= 8} onClick={() => duplicateLayer(layer.id)}>DUPLICATE</button>
+                    <button className="danger" role="menuitem" onClick={() => deleteLayer(layer.id)}>DELETE</button>
+                  </div>
+                )}
+                {offsetLayerId === layer.id && (
+                  <div className="sf-offset-editor">
+                    <div className="sf-offset-heading"><span><i>START OFFSET</i><b>{Math.round(layer.offsetPct)}% LOOP</b></span><button aria-label={`Close ${layer.name} offset control`} onClick={() => setOffsetLayerId(null)}>×</button></div>
+                    <input aria-label={`${layer.name} start offset`} type="range" min="0" max="100" step="1" value={layer.offsetPct} onChange={(event) => updateLayer(layer.id, { offsetPct: Number(event.target.value) })} />
+                    <small>Move this loop around the session cycle.</small>
+                  </div>
+                )}
+              </div>
+            ))}
+            <button className="sf-add-layer" disabled={layers.length >= 8} onClick={addLayer}>+ ADD LAYER <span>{layers.length >= 8 ? "LIMIT REACHED" : `${8 - layers.length} SLOTS FREE`}</span></button>
+          </div>
+        </div>
+        <p className="sf-prototype-note">Audio capture is not active in this visual preview. Track settings are stored with the StompFlow .420 project.</p>
+      </section>
+    );
     if (section === "Library") return <section className="sf-panel"><div className="sf-panel-heading"><div><span className="sf-eyebrow">PATCH BROWSER</span><h2>Factory voices</h2></div><span className="sf-live-tag">16 VOICES</span></div><div className="sf-library-grid">{voices.map(([code, name, type], index) => <button className={index === voiceIndex ? "selected" : ""} key={code} onClick={() => { setVoiceIndex(index); setSection("Synth"); }}><span>{code} / {type}</span><b>{name}</b><i>SELECT PATCH →</i></button>)}</div></section>;
     return <section className="sf-panel sf-projects"><div className="sf-panel-heading"><div><span className="sf-eyebrow">STOMPFLOW STUDIOS FORMAT</span><h2>Project library</h2></div><span className="sf-live-tag">DEVICE STORAGE</span></div><div className="sf-project-card"><div><span className="sf-eyebrow">CURRENT SESSION</span><b>Midnight / Pass 01</b><small>124 BPM · {voice[1]} · {layers.length} LOOPZ layers</small></div><button onClick={saveProject}>SAVE .420</button></div><div className="sf-project-card"><div><span className="sf-eyebrow">RECENT PROJECT</span><b>Soft Current</b><small>Yesterday · 4 tracks · 3 layers</small></div><button onClick={() => notify("Project ready to load")}>OPEN</button></div></section>;
   };
@@ -243,9 +491,9 @@ export default function SynthStudioRefined() {
         <div className="sf-brand"><span className="sf-brand-mark">SF</span><div><b>STOMPFLOW <i>STUDIOS</i></b><small>DW-8000 PERFORMANCE SYSTEM</small></div></div>
         <div className="sf-transport">
           <span className={`sf-transport-state ${playing ? "playing" : ""}`}><i />{playing ? "PLAYING" : "STOPPED"}</span>
-          <button className="sf-play-all" aria-label="Play all" onClick={() => setPlaying(true)}><i>▶</i><span>PLAY ALL</span></button>
-          <button aria-label="Stop all" onClick={() => { setPlaying(false); setRecording(false); }}><i>■</i><span>STOP ALL</span></button>
-          <button className={recording ? "recording" : ""} aria-label={recording ? "Stop recording" : "Record"} onClick={() => { setRecording((current) => !current); notify(recording ? "Recording stopped" : "Recording ready"); }}><i>●</i><span>{recording ? "REC ON" : "REC"}</span></button>
+          <button className="sf-play-all" aria-label="Play all" onClick={() => { setPlaying(true); if (section === "LOOPZ" && layers.length) setLoopzPhase("playing"); }}><i>▶</i><span>PLAY ALL</span></button>
+          <button aria-label="Stop all" onClick={() => { setPlaying(false); setRecording(false); setLoopzPhase("idle"); }}><i>■</i><span>STOP ALL</span></button>
+          <button className={recording ? "recording" : ""} aria-label={recording ? "Stop recording" : "Record"} onClick={() => { setRecording((current) => !current); if (section === "LOOPZ") setLoopzPhase(recording ? "idle" : "recording"); notify(recording ? "Recording stopped" : "Recording ready"); }}><i>●</i><span>{recording ? "REC ON" : "REC"}</span></button>
           <button className="sf-options-button" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(true)}><i>☷</i><span>OPTIONS</span></button>
         </div>
         <div className="sf-project-chip"><span>SESSION</span><b>MIDNIGHT / 01</b><i>124 BPM</i></div>
