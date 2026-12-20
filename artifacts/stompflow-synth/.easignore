@@ -1,0 +1,30 @@
+# App-local build outputs and local state.
+node_modules/
+.expo/
+ios/
+android/
+dist/
+web-build/
+static-build/
+platforms/
+scripts/
+server/
+assets/images/icon-generated.png
+**/*.test.*
+**/*.spec.*
+*.tsbuildinfo
+*.orig.*
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Local environment files and signing material.
+.env
+.env.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem

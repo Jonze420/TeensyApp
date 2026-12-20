@@ -5,15 +5,19 @@
     "owner": "stompflow.org",
     "version": "1.0.1",
     "orientation": "default",
-    "newArchEnabled": true,
     "icon": "./assets/images/icon.png",
     "scheme": "stompflow-synth",
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "com.stompflow.synth",
-      "supportsTablet": true
+      "buildNumber": "2",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "versionCode": 2,
       "package": "org.stompflow.synth"
     },
     "web": {
@@ -43,9 +47,12 @@
           "androidForegroundService": false,
           "androidFSTypes": []
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "extra": {
+      "buildRevision": 2,
+      "buildVersionLabel": "1.0.0(rev2)",
       "eas": {
         "projectId": "4bff87cf-a281-4683-bd55-b99249c4169d"
       }

@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "21e45db9-0c71-42f4-b217-b23ad0794bdc"
+      }
+    },
+    "android": {
+      "package": "com.stompflow.synth"
+    },
+    "ios": {
+      "bundleIdentifier": "com.stompflow.synth",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    }
+  }
+}
