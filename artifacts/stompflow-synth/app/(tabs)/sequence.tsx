@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ActionButton, StatusMessage, Stepper, StudioScreen, Tag } from '@/components/StudioUI';
+import { Acid303Sequencer } from '@/components/Acid303Sequencer';
 import { DetachablePianoRoll, PianoRollDetachAction } from '@/components/DetachablePianoRoll';
 import { RackWorkspace, type RackPaneDefinition } from '@/components/RackWorkspace';
 import { FACTORY_PATTERNS, type SequencerTrack } from '@/constants/studio';
@@ -19,6 +20,8 @@ export default function SequenceScreen() {
   const patchTrack = (trackIndex: number, change: (track: SequencerTrack) => SequencerTrack) => {
     update({ tracks: state.tracks.map((track, index) => index === trackIndex ? change(track) : track) });
   };
+  const acidTrackIndex = state.tracks.findIndex((track) => track.kind === 'acid');
+  const acidTrack = acidTrackIndex >= 0 ? state.tracks[acidTrackIndex] : null;
 
   const loadPattern = (patternId: string) => {
     const pattern = [...FACTORY_PATTERNS, ...state.userPatterns].find((item) => item.id === patternId);
@@ -63,13 +66,26 @@ export default function SequenceScreen() {
       ),
     },
     {
+      id: '303-pattern',
+      title: 'DW-303 Pattern A',
+      trailing: <Tag tone="secondary">ACCENT · SLIDE</Tag>,
+      children: acidTrack ? (
+        <Acid303Sequencer
+          track={acidTrack}
+          playing={playing}
+          playhead={playhead}
+          onChange={(track) => patchTrack(acidTrackIndex, () => track)}
+        />
+      ) : <StatusMessage>The active pattern does not include a 303 track.</StatusMessage>,
+    },
+    {
       id: 'piano-roll',
       title: 'Piano Roll',
       trailing: <Tag tone="secondary">NOTE EDITOR</Tag>,
       actions: <PianoRollDetachAction detached={pianoRollDetached} onPress={() => setPianoRollDetached((value) => !value)} />,
       children: <DetachablePianoRoll detached={pianoRollDetached} onDetachedChange={setPianoRollDetached} playing={playing} playhead={playhead} />,
     },
-    ...state.tracks.map((track, trackIndex): RackPaneDefinition => ({
+    ...state.tracks.flatMap((track, trackIndex): RackPaneDefinition[] => track.kind === 'acid' ? [] : [{
       id: `track-${trackIndex + 1}`,
       title: track.name,
       trailing: <Tag tone={track.muted ? 'muted' : 'secondary'}>{track.length} STEPS</Tag>,
@@ -126,7 +142,7 @@ export default function SequenceScreen() {
           </ScrollView>
         </>
       ),
-    })),
+    }]),
     {
       id: 'compatibility',
       title: 'Clock & Compatibility',
@@ -147,7 +163,7 @@ export default function SequenceScreen() {
   ];
 
   return (
-    <StudioScreen eyebrow="JAMFLOW AD-202 / 24 PPQN" title="Sequencer" subtitle="Four tracks can loop at different lengths and stay bundled with the active synth patch.">
+    <StudioScreen eyebrow="STOMPFLOW / 24 PPQN" title="Sequencer" subtitle="Keep the poly synth, a dedicated 303 line, and independent drum voices in one editable pattern.">
       <RackWorkspace workspaceId="sequence" panes={rackPanes} />
     </StudioScreen>
   );

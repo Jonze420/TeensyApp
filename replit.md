@@ -26,7 +26,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 
 ## Where things live
 
-- `artifacts/stompflow-synth/app/(tabs)/` — Synth, Sequence, Effects, Library, LOOPZ, and Projects screens
+- `artifacts/stompflow-synth/app/(tabs)/` — Synth, Sequence, Mixer, Effects, Library, LOOPZ, and Projects screens
 - `artifacts/stompflow-synth/constants/studio.ts` — synth parameters and `.420` import/export model
 - `artifacts/stompflow-synth/contexts/StudioContext.tsx` — persisted studio state, patches, and project snapshots
 - `artifacts/stompflow-synth/contexts/LoopzContext.tsx` — offline audio-layer capture, playback, local persistence, and `.420` audio import/export
@@ -61,7 +61,8 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 
 - Play an eight-voice DW-8000-inspired patch set from a touch keyboard with assignable pitch and modulation wheels; choose factory or saved voices and adjust the synth and arpeggiator.
 - Connect the touch keyboard and 24-PPQN sequencer to Teensy-compatible MIDI over BLE or USB.
-- Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard with live synth and input processing.
+- Edit four sequence tracks, set tempo and swing, and shape a saved StompFlow-style pedalboard with live synth and input processing. Keep the acid track on its own monophonic 303 engine, with kick, snare, and hats on independent DSP channels.
+- Use the Mixer to set per-source level and mute, route channels through the shared FX bus or directly to master, and adjust shared effects and master output.
 - Reorder, collapse, and resize rack modules, then detach the piano roll or Performance Deck into movable editors.
 - Record and overdub offline LOOPZ layers, mix up to eight tracks, rename or duplicate layers, adjust track parameters with sliders, and save PCM audio inside `.420` projects.
 - Store local patches and projects, then import or export `.420` project files, patch-backup JSON, and legacy LOOPZ preset ZIPs.

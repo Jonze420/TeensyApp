@@ -12,6 +12,10 @@ test('.420 exports and restores live pedalboard values', () => {
   source.busMode = 'HYBRID_MIX';
   source.trimGain = 113;
   source.masterVolume = 37;
+  source.mixer.acid303.levelPct = 43;
+  source.mixer.acid303.route = 'MASTER';
+  source.mixer.snare.muted = true;
+  source.mixer.hats.route = 'FX_BUS';
   source.fx = {
     odEnabled: false,
     odDrive: 81,
@@ -31,6 +35,16 @@ test('.420 exports and restores live pedalboard values', () => {
   assert.equal(restored.masterVolume, 37);
   assert.equal(restored.busMode, 'HYBRID_MIX');
   assert.deepEqual(restored.fx, source.fx);
+  assert.deepEqual(bundle.pedalboard.mixer, source.mixer);
+  assert.deepEqual(restored.mixer, source.mixer);
+});
+
+test('.420 projects without mixer settings restore safe mixer defaults', () => {
+  const bundle = makeProjectBundle(makeInitialState());
+  delete bundle.pedalboard.mixer;
+  const restored = applyProjectBundle(makeInitialState(), bundle);
+
+  assert.deepEqual(restored.mixer, makeInitialState().mixer);
 });
 
 test('.420 exports LOOPZ timing, click, and embedded layer audio', () => {

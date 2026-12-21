@@ -11,6 +11,7 @@ type ParameterSliderProps = {
   suffix?: string;
   formatValue?: (value: number) => string;
   onChange: (value: number) => void;
+  layout?: 'row' | 'stack';
   testID?: string;
 };
 
@@ -23,6 +24,7 @@ export function ParameterSlider({
   suffix = '',
   formatValue,
   onChange,
+  layout = 'row',
   testID,
 }: ParameterSliderProps) {
   const colors = useColors();
@@ -53,7 +55,7 @@ export function ParameterSlider({
   const shownValue = formatValue ? formatValue(value) : `${value}${suffix}`;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, layout === 'row' ? styles.rowLayout : styles.stackLayout]}>
       <View style={styles.labelRow}>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>{label}</Text>
         <Text accessibilityLiveRegion="polite" style={[styles.value, { color: colors.foreground }]}>{shownValue}</Text>
@@ -94,11 +96,13 @@ export function ParameterSlider({
 }
 
 const styles = StyleSheet.create({
-  container: { minWidth: 0, flexGrow: 1, flexBasis: 145, gap: 4 },
+  container: { minWidth: 0, flexGrow: 1, gap: 4 },
+  rowLayout: { flexBasis: 145 },
+  stackLayout: { width: '100%' },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
   label: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.45, flexShrink: 1 },
   value: { fontFamily: 'Inter_600SemiBold', fontSize: 10, flexShrink: 0 },
-  touchTarget: { height: 34, justifyContent: 'center', paddingHorizontal: 8 },
+  touchTarget: { height: 44, justifyContent: 'center', paddingHorizontal: 8 },
   track: { height: 4, borderRadius: 3, position: 'relative' },
   fill: { height: 4, borderRadius: 3 },
   thumb: {

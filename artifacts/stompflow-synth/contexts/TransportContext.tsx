@@ -1,7 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useStudio } from '@/contexts/StudioContext';
 import { useMidi } from '@/contexts/MidiContext';
-import { startSynthNote, stopAllSynthNotes, stopSynthNote } from '@/lib/synth-audio';
+import {
+  playAcid303SequenceNote,
+  startSynthNote,
+  stopAcid303SequenceVoice,
+  stopAllSynthNotes,
+  stopSynthNote,
+  triggerDrumSequenceHit,
+} from '@/lib/synth-audio';
+import { noteToMidi } from '@/lib/midi-notes';
 
 type ClockSource = 'local' | 'external';
 
@@ -16,14 +24,6 @@ type TransportContextValue = {
 };
 
 const TransportContext = createContext<TransportContextValue | null>(null);
-
-function noteToMidi(note: string): number {
-  const match = /^([A-G])(#?)(-?\d+)$/.exec(note);
-  if (!match) return 60;
-  const semitones: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  const midi = (Number(match[3]) + 1) * 12 + semitones[match[1]] + (match[2] ? 1 : 0);
-  return Math.max(0, Math.min(127, midi));
-}
 
 export function TransportProvider({ children }: { children: React.ReactNode }) {
   const { state, update } = useStudio();
@@ -40,6 +40,8 @@ export function TransportProvider({ children }: { children: React.ReactNode }) {
   const externalClockTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteOffTimersRef = useRef(new Set<ReturnType<typeof setTimeout>>());
   const activeNotesRef = useRef(new Set<number>());
+  const acidSlideRef = useRef(false);
+  const acidVoiceGenerationRef = useRef(0);
   const playbackRef = useRef({
     tracks: state.tracks,
     params: state.activePatch.params,
@@ -63,6 +65,8 @@ export function TransportProvider({ children }: { children: React.ReactNode }) {
     noteOffTimersRef.current.clear();
     for (const note of activeNotesRef.current) void midi.sendMidiMessage([0x80, note, 0]);
     activeNotesRef.current.clear();
+    acidSlideRef.current = false;
+    acidVoiceGenerationRef.current += 1;
     stopAllSynthNotes();
   }, [midi.sendMidiMessage]);
 
@@ -71,10 +75,48 @@ export function TransportProvider({ children }: { children: React.ReactNode }) {
     setPlayhead(currentStep);
     current.tracks.forEach((track) => {
       const trackStep = track.steps[currentStep % track.length];
+      if (track.kind === 'acid') {
+        if (!trackStep?.on || track.muted) {
+          acidSlideRef.current = false;
+          acidVoiceGenerationRef.current += 1;
+          stopAcid303SequenceVoice();
+          return;
+        }
+        const note = noteToMidi(trackStep.note);
+        const velocity = Math.max(1, Math.min(127, Math.round(trackStep.velocity * (trackStep.accent ? 1.28 : 1))));
+        playAcid303SequenceNote(note, velocity / 127, trackStep.accent, acidSlideRef.current);
+        const generation = ++acidVoiceGenerationRef.current;
+        acidSlideRef.current = trackStep.slide;
+        if (!trackStep.slide) {
+          const releaseTimer = setTimeout(() => {
+            noteOffTimersRef.current.delete(releaseTimer);
+            if (acidVoiceGenerationRef.current === generation) {
+              acidSlideRef.current = false;
+              stopAcid303SequenceVoice();
+            }
+          }, Math.max(45, Math.round((60000 / current.bpm / 4) * 0.88)));
+          noteOffTimersRef.current.add(releaseTimer);
+        }
+        activeNotesRef.current.add(note);
+        void midi.sendMidiMessage([0x90, note, velocity]);
+        const midiTimer = setTimeout(() => {
+          noteOffTimersRef.current.delete(midiTimer);
+          activeNotesRef.current.delete(note);
+          void midi.sendMidiMessage([0x80, note, 0]);
+        }, Math.max(45, Math.round((60000 / current.bpm / 4) * 0.88)));
+        noteOffTimersRef.current.add(midiTimer);
+        return;
+      }
       if (trackStep?.on && !track.muted) {
         const note = noteToMidi(trackStep.note);
         const velocity = Math.max(1, Math.min(127, Math.round(trackStep.velocity)));
-        startSynthNote(note, current.params, velocity / 127);
+        if (track.kind === 'kick') {
+          triggerDrumSequenceHit(note >= 26 ? 'snare' : 'kick', velocity / 127);
+        } else if (track.kind === 'hat') {
+          triggerDrumSequenceHit(note >= 82 ? 'openHat' : 'closedHat', velocity / 127);
+        } else {
+          startSynthNote(note, current.params, velocity / 127);
+        }
         activeNotesRef.current.add(note);
         void midi.sendMidiMessage([0x90, note, velocity]);
         const timer = setTimeout(() => {

@@ -1,10 +1,13 @@
-import type { FxState } from '@/constants/studio';
+import type { FxState, MixerChannelId, MixerState } from '@/constants/studio';
+
+const MIXER_CHANNEL_IDS: MixerChannelId[] = ['synth', 'acid303', 'kick', 'snare', 'hats', 'liveInput', 'loopz'];
 
 export type PedalboardSettings = {
   fx: FxState;
   busMode: 'SYNTH_ONLY' | 'GUITAR_LINE' | 'HYBRID_MIX';
   trimGain: number;
   masterVolume: number;
+  mixer: MixerState;
 };
 
 export interface AudioParamLike {
@@ -215,6 +218,10 @@ function createReverbImpulse(context: AudioContextLike, decay: number): AudioBuf
 
 export function createPedalboardGraph(context: AudioContextLike, initial: PedalboardSettings) {
   const synthInput = context.createGain();
+  const acidInput = context.createGain();
+  const kickInput = context.createGain();
+  const snareInput = context.createGain();
+  const hatInput = context.createGain();
   const micInput = context.createGain();
   const loopInput = context.createGain();
   const trim = context.createGain();
@@ -247,12 +254,39 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
   const master = context.createGain();
   const limiter = context.createWaveShaper();
 
+  const channelInputs: Record<MixerChannelId, GainNodeLike> = {
+    synth: synthInput,
+    acid303: acidInput,
+    kick: kickInput,
+    snare: snareInput,
+    hats: hatInput,
+    liveInput: micInput,
+    loopz: loopInput,
+  };
+  const channelLevels = {} as Record<MixerChannelId, GainNodeLike>;
+  const fxSends = {} as Record<MixerChannelId, GainNodeLike>;
+  const masterSends = {} as Record<MixerChannelId, GainNodeLike>;
+  for (const channelId of MIXER_CHANNEL_IDS) {
+    const level = context.createGain();
+    const fxSend = context.createGain();
+    const masterSend = context.createGain();
+    channelLevels[channelId] = level;
+    fxSends[channelId] = fxSend;
+    masterSends[channelId] = masterSend;
+    channelInputs[channelId].connect(level);
+    level.connect(fxSend);
+    fxSend.connect(trim);
+    level.connect(masterSend);
+    masterSend.connect(master);
+  }
+
   synthInput.gain.value = 1;
+  acidInput.gain.value = 1;
+  kickInput.gain.value = 1;
+  snareInput.gain.value = 1;
+  hatInput.gain.value = 1;
   micInput.gain.value = 0;
   loopInput.gain.value = 1;
-  synthInput.connect(trim);
-  micInput.connect(trim);
-  loopInput.connect(trim);
   trim.connect(overdriveInput);
 
   overdriveInput.connect(overdriveDry);
@@ -306,8 +340,15 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
     const reverbMix = fx.reverbEnabled ? clamp(fx.reverbMix, 0, 100) / 100 : 0;
 
     synthInput.gain.value = settings.busMode === 'GUITAR_LINE' ? 0 : 1;
+    acidInput.gain.value = settings.busMode === 'GUITAR_LINE' ? 0 : 1;
     micInput.gain.value = monitoring && settings.busMode !== 'SYNTH_ONLY' ? 0.2 : 0;
     trim.gain.value = clamp(settings.trimGain / 100, 0, 1.2);
+    for (const channelId of MIXER_CHANNEL_IDS) {
+      const channel = settings.mixer?.[channelId] ?? { levelPct: 100, muted: false, route: 'FX_BUS' as const };
+      channelLevels[channelId].gain.value = channel.muted ? 0 : clamp(channel.levelPct / 100, 0, 1);
+      fxSends[channelId].gain.value = channel.route === 'FX_BUS' ? 1 : 0;
+      masterSends[channelId].gain.value = channel.route === 'MASTER' ? 1 : 0;
+    }
     overdriveDry.gain.value = 1 - overdriveMix;
     overdriveWet.gain.value = overdriveMix;
     overdriveShaper.curve = createOverdriveCurve(fx.odEnabled ? fx.odDrive : 0);
@@ -337,10 +378,19 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
   return {
     context,
     synthInput,
+    acidInput,
+    kickInput,
+    snareInput,
+    hatInput,
     micInput,
-      loopInput,
+    loopInput,
     stageInputs,
     stageOutputs,
+    mixerControls: {
+      levels: channelLevels,
+      fxSends,
+      masterSends,
+    },
     controls: {
       trim,
       overdriveDry,
@@ -364,7 +414,8 @@ export function createPedalboardGraph(context: AudioContextLike, initial: Pedalb
     dispose() {
       chorusModulator.stop();
       for (const node of [
-        synthInput, micInput, loopInput, trim,
+        synthInput, acidInput, kickInput, snareInput, hatInput, micInput, loopInput,
+        ...Object.values(channelLevels), ...Object.values(fxSends), ...Object.values(masterSends),
         overdriveInput, overdriveDry, overdriveWet, overdriveShaper, overdriveOutput,
         chorusInput, chorusDry, chorusWetLeft, chorusWetRight, chorusDelayLeft,
         chorusDelayRight, chorusPanLeft, chorusPanRight, chorusModulator,

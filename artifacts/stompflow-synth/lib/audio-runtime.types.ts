@@ -10,6 +10,10 @@ export type AudioCaptureHandler = (samples: Float32Array, sampleRate: number) =>
 export type AudioRuntime = {
   context: AudioContextLike;
   synthInput: GainNodeLike;
+  acidInput: GainNodeLike;
+  kickInput: GainNodeLike;
+  snareInput: GainNodeLike;
+  hatInput: GainNodeLike;
   loopInput: GainNodeLike;
   configure(settings: PedalboardSettings): void;
   setMicrophoneMonitoring(enabled: boolean): void;

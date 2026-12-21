@@ -1,5 +1,7 @@
-import type { FxState, SynthParams } from '@/constants/studio';
+import { DEFAULT_MIXER, type FxState, type MixerState, type SynthParams } from '@/constants/studio';
 import { Platform } from 'react-native';
+import { createAcid303Voice, releaseAcid303Voice, slideAcid303Voice, type Acid303Voice } from '@/lib/acid303-engine';
+import { triggerDrumVoice, type DrumVoiceKind } from '@/lib/drum-engine';
 import {
   createSynthVoice,
   releaseSynthVoice,
@@ -36,6 +38,8 @@ let snapshot = { ...emptySnapshot };
 const listeners = new Set<(state: AudioEngineSnapshot) => void>();
 const noteRequests = new Map<number, number>();
 const voices = new Map<number, { voice: SynthVoice; release: number }>();
+let acid303Voice: Acid303Voice | null = null;
+let acid303Request = 0;
 const MAX_POLYPHONY = 8;
 let activePolyphonyLimit = MAX_POLYPHONY;
 let pitchBendRangeSemitones = 2;
@@ -58,6 +62,7 @@ let pedalboardSettings: PedalboardSettings = {
   } as FxState,
   trimGain: 85,
   masterVolume: 80,
+  mixer: DEFAULT_MIXER,
 };
 
 function publish(patch: Partial<AudioEngineSnapshot>) {
@@ -113,12 +118,14 @@ export function configurePedalboard(settings: {
   busMode: 'SYNTH_ONLY' | 'GUITAR_LINE' | 'HYBRID_MIX';
   trimGain: number;
   masterVolume: number;
+  mixer: MixerState;
 }) {
   pedalboardSettings = {
     busMode: settings.busMode,
     fx: { ...settings.fx },
     trimGain: settings.trimGain,
     masterVolume: settings.masterVolume,
+    mixer: { ...settings.mixer },
   };
   try {
     runtime?.configure(pedalboardSettings);
@@ -188,6 +195,48 @@ export function startSynthNote(midi: number, params: SynthParams, velocity = 0.8
   return true;
 }
 
+export function playAcid303SequenceNote(midi: number, velocity: number, accent: boolean, slideIn = false) {
+  const request = ++acid303Request;
+  void loadRuntime()
+    .then(async (audioRuntime) => {
+      if (request !== acid303Request) return;
+      if (audioRuntime.context.state !== 'running') await audioRuntime.context.resume();
+      if (request !== acid303Request) return;
+      if (slideIn && acid303Voice) {
+        slideAcid303Voice(acid303Voice, midi, accent);
+        return;
+      }
+      if (acid303Voice) releaseAcid303Voice(acid303Voice);
+      acid303Voice = createAcid303Voice(audioRuntime.context, audioRuntime.acidInput, midi, velocity, accent);
+    })
+    .catch(() => {
+      // The engine publishes the concrete failure to the shared status panel.
+    });
+}
+
+export function stopAcid303SequenceVoice() {
+  acid303Request += 1;
+  if (!acid303Voice) return;
+  releaseAcid303Voice(acid303Voice);
+  acid303Voice = null;
+}
+
+export function triggerDrumSequenceHit(kind: DrumVoiceKind, velocity: number) {
+  void loadRuntime()
+    .then(async (audioRuntime) => {
+      if (audioRuntime.context.state !== 'running') await audioRuntime.context.resume();
+      const destination = kind === 'kick'
+        ? audioRuntime.kickInput
+        : kind === 'snare'
+          ? audioRuntime.snareInput
+          : audioRuntime.hatInput;
+      triggerDrumVoice(audioRuntime.context, destination, kind, velocity);
+    })
+    .catch(() => {
+      // The engine publishes the concrete failure to the shared status panel.
+    });
+}
+
 export function stopSynthNote(midi: number) {
   noteRequests.set(midi, (noteRequests.get(midi) ?? 0) + 1);
   const active = voices.get(midi);
@@ -198,6 +247,7 @@ export function stopSynthNote(midi: number) {
 
 export function stopAllSynthNotes() {
   for (const midi of noteRequests.keys()) noteRequests.set(midi, (noteRequests.get(midi) ?? 0) + 1);
+  stopAcid303SequenceVoice();
   if (!runtime) return;
   for (const [midi, active] of voices) {
     releaseSynthVoice(runtime.context, active.voice, active.release);

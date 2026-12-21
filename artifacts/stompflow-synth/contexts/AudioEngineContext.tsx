@@ -35,9 +35,10 @@ export function AudioEngineProvider({ children }: { children: React.ReactNode })
       busMode: state.busMode,
       trimGain: state.trimGain,
       masterVolume: state.masterVolume,
+      mixer: state.mixer,
     });
     if (state.busMode === 'SYNTH_ONLY') setInputMonitoring(false);
-  }, [state.fx, state.busMode, state.trimGain, state.masterVolume]);
+  }, [state.fx, state.busMode, state.trimGain, state.masterVolume, state.mixer]);
 
   const enableInput = useCallback(async () => {
     try { await startLiveInput(); } catch { /* The shared status reports the failure to the user. */ }

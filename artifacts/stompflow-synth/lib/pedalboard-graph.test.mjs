@@ -11,7 +11,9 @@ import {
   setSynthVoicePitchBend,
   setSynthVoiceParameter,
 } from './pedalboard-graph.ts';
-import { FACTORY_PATCHES } from '../constants/studio.ts';
+import { createAcid303Voice, releaseAcid303Voice, slideAcid303Voice } from './acid303-engine.ts';
+import { triggerDrumVoice } from './drum-engine.ts';
+import { DEFAULT_MIXER, FACTORY_PATCHES } from '../constants/studio.ts';
 
 class FakeParam {
   value = 0;
@@ -36,10 +38,12 @@ class FakeNode {
   constructor(name) {
     this.name = name;
     this.connections = [];
+    this.incoming = [];
   }
 
   connect(destination) {
     this.connections.push(destination);
+    destination.incoming?.push(this);
     return destination;
   }
 
@@ -247,6 +251,58 @@ test('bus mode routes synth and live input while keeping monitoring opt-in', () 
   assert.equal(graph.micInput.gain.value, 0.2);
   graph.setMicrophoneMonitoring(false);
   assert.equal(graph.micInput.gain.value, 0);
+});
+
+test('mixer channels set independent level and FX-bus or direct-master routing', () => {
+  const mixer = {
+    ...DEFAULT_MIXER,
+    synth: { ...DEFAULT_MIXER.synth, levelPct: 40, route: 'MASTER' },
+    acid303: { ...DEFAULT_MIXER.acid303, levelPct: 65, muted: true, route: 'FX_BUS' },
+    kick: { ...DEFAULT_MIXER.kick, levelPct: 55, route: 'FX_BUS' },
+  };
+  const graph = createPedalboardGraph(new FakeContext(), {
+    fx: fxDefaults,
+    busMode: 'SYNTH_ONLY',
+    trimGain: 85,
+    masterVolume: 80,
+    mixer,
+  });
+
+  assert.equal(graph.mixerControls.levels.synth.gain.value, 0.4);
+  assert.equal(graph.mixerControls.fxSends.synth.gain.value, 0);
+  assert.equal(graph.mixerControls.masterSends.synth.gain.value, 1);
+  assert.equal(graph.mixerControls.levels.acid303.gain.value, 0);
+  assert.equal(graph.mixerControls.fxSends.acid303.gain.value, 1);
+  assert.equal(graph.mixerControls.masterSends.acid303.gain.value, 0);
+  assert.equal(graph.mixerControls.levels.kick.gain.value, 0.55);
+  assert.equal(graph.mixerControls.fxSends.kick.gain.value, 1);
+  assert.equal(graph.mixerControls.masterSends.kick.gain.value, 0);
+});
+
+test('303 voice glides its separate mono oscillators and accents its resonant filter', () => {
+  const context = new FakeContext();
+  const destination = new FakeNode('303-channel');
+  const voice = createAcid303Voice(context, destination, 36, 0.7, true);
+
+  assert.equal(voice.oscillators.length, 2);
+  assert.equal(voice.filter.Q.value, 14);
+  assert.ok(voice.oscillators.every((oscillator) => oscillator.startTime === 0));
+  slideAcid303Voice(voice, 43, false);
+  assert.ok(voice.oscillators.every((oscillator) => oscillator.frequency.events.some(([type]) => type === 'target')));
+  releaseAcid303Voice(voice, 0.015);
+});
+
+test('kick, snare, closed hat, and open hat render through independent destinations', () => {
+  const context = new FakeContext();
+  const kinds = ['kick', 'snare', 'closedHat', 'openHat'];
+  const destinations = kinds.map((kind) => new FakeNode(`${kind}-channel`));
+
+  kinds.forEach((kind, index) => {
+    triggerDrumVoice(context, destinations[index], kind, 0.8);
+  });
+
+  assert.ok(destinations.every((destination) => destination.incoming.length > 0));
+  assert.equal(context.nextNode > 0, true);
 });
 
 test('overdrive changes saturation and the output limiter stays below full scale', () => {

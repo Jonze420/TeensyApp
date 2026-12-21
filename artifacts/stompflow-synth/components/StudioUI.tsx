@@ -17,6 +17,7 @@ const QUICK_LINKS: Array<{
 }> = [
   { label: 'Synth', route: '/', icon: 'musical-notes-outline' },
   { label: 'Sequence', route: '/sequence', icon: 'pulse-outline' },
+  { label: 'Mixer', route: '/mixer', icon: 'volume-high-outline' },
   { label: 'LOOPZ', route: '/loopz', icon: 'disc-outline' },
   { label: 'Effects', route: '/effects', icon: 'options-outline' },
   { label: 'Library', route: '/library', icon: 'grid-outline' },

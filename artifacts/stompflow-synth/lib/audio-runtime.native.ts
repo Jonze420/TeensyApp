@@ -100,6 +100,10 @@ export async function createAudioRuntime(settings: PedalboardSettings): Promise<
   return {
     context: context as unknown as AudioContextLike,
     synthInput: graph.synthInput,
+    acidInput: graph.acidInput,
+    kickInput: graph.kickInput,
+    snareInput: graph.snareInput,
+    hatInput: graph.hatInput,
     loopInput: graph.loopInput,
     configure(nextSettings: PedalboardSettings) {
       graph.configure(nextSettings);

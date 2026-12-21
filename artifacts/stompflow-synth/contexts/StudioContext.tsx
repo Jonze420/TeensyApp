@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   applyProjectBundle,
   DEFAULT_FX,
+  normalizeMixerState,
   FACTORY_PATCHES,
   FACTORY_PATTERNS,
   makeInitialState,
@@ -91,6 +92,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
                 ? saved.voiceMode
                 : 'DW8000_POLY',
               fx: { ...DEFAULT_FX, ...(saved.fx ?? {}) },
+              mixer: normalizeMixerState(saved.mixer, defaults.mixer),
               tracks: Array.isArray(saved.tracks) ? saved.tracks : defaults.tracks,
               userPatches: Array.isArray(saved.userPatches)
                 ? saved.userPatches.map((patch) => ({

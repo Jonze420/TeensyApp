@@ -30,6 +30,8 @@ For each future skill used, generated, or downloaded:
 
 - **Source:** Replit built-in `.local/skills/reading-uploaded-files`; **Purpose:** inspect the attached HTML references without dumping entire files.
 - **Source:** Replit built-in `.local/skills/mobile-ui`; **Purpose:** keep the selected Expo synth interface context in scope.
+- **Source:** Replit built-in `.local/skills/expo` and its React Native, context, and design references; **Purpose:** follow Expo-specific implementation and native-runtime constraints.
+- **Source:** Replit built-in `.local/skills/mobile-ui/references/tabs.md`; **Purpose:** keep the persistent Quick Nav usable at mobile widths.
 - **Source:** Replit built-in `.local/skills/design`; **Purpose:** guide a small, in-place mockup refinement.
 - **Source:** Replit built-in `.local/skills/mockup-sandbox` and its orchestration reference; **Purpose:** update the selected preview frame and attach follow-up suggestions.
 - **Source:** Replit built-in `.local/skills/canvas` and its API/suggestion references; **Purpose:** inspect and update the selected canvas frame.

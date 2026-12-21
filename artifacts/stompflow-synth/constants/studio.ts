@@ -104,6 +104,35 @@ export type FxState = {
   reverbMix: number;
 };
 
+export type MixerChannelId = 'synth' | 'acid303' | 'kick' | 'snare' | 'hats' | 'liveInput' | 'loopz';
+export type MixerRoute = 'FX_BUS' | 'MASTER';
+export type MixerChannelSettings = {
+  levelPct: number;
+  muted: boolean;
+  route: MixerRoute;
+};
+export type MixerState = Record<MixerChannelId, MixerChannelSettings>;
+
+export const MIXER_CHANNEL_IDS: MixerChannelId[] = [
+  'synth',
+  'acid303',
+  'kick',
+  'snare',
+  'hats',
+  'liveInput',
+  'loopz',
+];
+
+export const DEFAULT_MIXER: MixerState = {
+  synth: { levelPct: 90, muted: false, route: 'FX_BUS' },
+  acid303: { levelPct: 82, muted: false, route: 'FX_BUS' },
+  kick: { levelPct: 78, muted: false, route: 'MASTER' },
+  snare: { levelPct: 72, muted: false, route: 'MASTER' },
+  hats: { levelPct: 68, muted: false, route: 'MASTER' },
+  liveInput: { levelPct: 100, muted: false, route: 'FX_BUS' },
+  loopz: { levelPct: 90, muted: false, route: 'FX_BUS' },
+};
+
 export type ProjectBundle = {
   format: 'stompflow-studios-420';
   version: '4.2.0';
@@ -143,6 +172,7 @@ export type ProjectBundle = {
     softLimiterDb: number;
     masterVolPct: number;
     fxChain: FxState;
+    mixer?: MixerState;
   };
   loopzMetadata: {
     bars: number;
@@ -198,6 +228,7 @@ export type StudioState = {
   trimGain: number;
   masterVolume: number;
   fx: FxState;
+  mixer: MixerState;
   loopzBars: number;
   loopzBpm: number;
   loopzClickEnabled: boolean;
@@ -320,6 +351,22 @@ export const DEFAULT_FX: FxState = {
   reverbEnabled: true, reverbDecay: 24, reverbMix: 28,
 };
 
+export function normalizeMixerState(input: unknown, fallback: MixerState = DEFAULT_MIXER): MixerState {
+  const source = typeof input === 'object' && input !== null && !Array.isArray(input)
+    ? input as Partial<Record<MixerChannelId, Partial<MixerChannelSettings>>>
+    : {};
+  return Object.fromEntries(MIXER_CHANNEL_IDS.map((channelId) => {
+    const raw = source[channelId] ?? {};
+    const defaultChannel = fallback[channelId];
+    const level = Number(raw.levelPct);
+    return [channelId, {
+      levelPct: Number.isFinite(level) ? Math.min(100, Math.max(0, level)) : defaultChannel.levelPct,
+      muted: typeof raw.muted === 'boolean' ? raw.muted : defaultChannel.muted,
+      route: raw.route === 'MASTER' ? 'MASTER' : raw.route === 'FX_BUS' ? 'FX_BUS' : defaultChannel.route,
+    }];
+  })) as MixerState;
+}
+
 export function makeInitialState(): StudioState {
   const patch = FACTORY_PATCHES[0];
   const pattern = FACTORY_PATTERNS[0];
@@ -343,6 +390,7 @@ export function makeInitialState(): StudioState {
     trimGain: 85,
     masterVolume: 80,
     fx: { ...DEFAULT_FX },
+    mixer: normalizeMixerState(DEFAULT_MIXER),
     loopzBars: 2,
     loopzBpm: 90,
     loopzClickEnabled: true,
@@ -400,6 +448,7 @@ export function makeProjectBundle(
       softLimiterDb: -0.5,
       masterVolPct: state.masterVolume,
       fxChain: { ...state.fx },
+      mixer: normalizeMixerState(state.mixer),
     },
     loopzMetadata: {
       bars: state.loopzBars,
@@ -513,6 +562,7 @@ export function applyProjectBundle(current: StudioState, input: unknown): Studio
     trimGain: boundedNumber(pedalboard.trimGainScalingPct, current.trimGain, 0, 120),
     masterVolume: boundedNumber(pedalboard.masterVolPct, current.masterVolume, 0, 100),
     fx: { ...current.fx, ...fxChain } as FxState,
+    mixer: normalizeMixerState(pedalboard.mixer, current.mixer),
     loopzBars: boundedNumber(loopzMetadata.bars, current.loopzBars, 1, 16),
     loopzBpm: boundedNumber(loopzMetadata.bpm, current.loopzBpm, 40, 240),
     loopzClickEnabled: typeof loopzMetadata.clickEnabled === 'boolean' ? loopzMetadata.clickEnabled : current.loopzClickEnabled,
