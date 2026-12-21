@@ -49,3 +49,12 @@ The app's `app.json` already contains `"orientation": "default"`, so automatic p
 - Portrait shows the ring, LOOPZ title, description, and collapsed drawer.
 - Landscape keeps the ring within the screen width and uses a compact status column. The shorter viewport scrolls vertically to show lower content.
 - Browser logs contained the React DevTools informational message only. Physical orientation changes and touch behavior still require a device check.
+
+## Follow-on code-only audio and MIDI checks
+
+After the user noted they could not test sound output or hardware MIDI, I reran the available local suites without requiring a phone or audio interface:
+
+- Audio engine and project tests: 14 passed, 0 failed.
+- MIDI protocol and controller mapping tests: 5 passed, 0 failed.
+
+These checks cover signal graph wiring, instrument/drum routing, mixer paths, `.420` audio/pedalboard persistence, BLE-MIDI message encoding/decoding, and controller scaling. They do not produce audible output or prove a physical BLE/USB-MIDI connection. Native iOS/Android verification remains pending a signed app build and suitable devices.
