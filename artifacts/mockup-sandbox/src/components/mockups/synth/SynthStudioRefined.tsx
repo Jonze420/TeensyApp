@@ -39,12 +39,30 @@ type LoopLayer = {
 type LoopzPhase = "idle" | "recording" | "overdubbing" | "playing";
 const formatLoopDuration = (durationMs: number) => `0:${(durationMs / 1000).toFixed(1).padStart(4, "0")}`;
 
-const steps = [
-  [0, 4, 8, 12],
-  [2, 6, 10, 14],
-  [0, 3, 7, 8, 11, 15],
-  [4, 12],
+type AcidStep = { midi: number; gate: boolean; accent: boolean; slide: boolean };
+const initial303Pattern: AcidStep[] = [
+  { midi: 36, gate: true, accent: true, slide: false },
+  { midi: 36, gate: true, accent: false, slide: true },
+  { midi: 48, gate: true, accent: true, slide: false },
+  { midi: 36, gate: false, accent: false, slide: false },
+  { midi: 39, gate: true, accent: false, slide: true },
+  { midi: 43, gate: true, accent: true, slide: false },
+  { midi: 36, gate: true, accent: false, slide: false },
+  { midi: 48, gate: true, accent: false, slide: true },
+  { midi: 36, gate: true, accent: true, slide: false },
+  { midi: 46, gate: true, accent: false, slide: true },
+  { midi: 48, gate: true, accent: true, slide: false },
+  { midi: 36, gate: false, accent: false, slide: false },
+  { midi: 43, gate: true, accent: false, slide: true },
+  { midi: 41, gate: true, accent: false, slide: true },
+  { midi: 39, gate: true, accent: true, slide: false },
+  { midi: 36, gate: true, accent: false, slide: false },
 ];
+const midiNoteLabel = (midi: number) => {
+  const pitchNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+  return `${pitchNames[midi % 12]}${Math.floor(midi / 12) - 1}`;
+};
+const noteOptions = Array.from({ length: 25 }, (_, index) => 36 + index);
 
 export default function SynthStudioRefined() {
   const [section, setSection] = useState<Section>("Synth");
@@ -62,6 +80,10 @@ export default function SynthStudioRefined() {
   const [mod, setMod] = useState(28);
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<number | null>(null);
+  const [sequenceSteps, setSequenceSteps] = useState(() => initial303Pattern.map((step) => ({ ...step })));
+  const [selectedSequenceStep, setSelectedSequenceStep] = useState(0);
+  const [sequenceBpm, setSequenceBpm] = useState(124);
+  const [sequencePlaying, setSequencePlaying] = useState(false);
   const [toast, setToast] = useState("");
   const [layers, setLayers] = useState<LoopLayer[]>([
     { id: "glass-lead", name: "Glass lead", durationMs: 8400, muted: false, offsetPct: 6, volumePct: 82, filterHz: 12800, drivePct: 14, fadeInPct: 0, fadeOutPct: 12 },
@@ -85,6 +107,13 @@ export default function SynthStudioRefined() {
   const [deckPosition, setDeckPosition] = useState({ left: 50, top: 54 });
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const voice = voices[voiceIndex];
+  const activeSequenceStep = sequenceSteps[selectedSequenceStep];
+
+  const updateSelectedSequenceStep = (patch: Partial<AcidStep>) => {
+    setSequenceSteps((current) => current.map((step, index) => (
+      index === selectedSequenceStep ? { ...step, ...patch } : step
+    )));
+  };
 
   const notify = (message: string) => {
     setToast(message);
@@ -98,7 +127,12 @@ export default function SynthStudioRefined() {
       version: "4.2.0",
       projectName: "Midnight / Pass 01",
       synth: { bankCode: voice[0], patchName: voice[1] },
-      sequencer: { bpm: loopzBpm, ppqn: 24, steps },
+      sequencer: {
+        bpm: sequenceBpm,
+        ppqn: 24,
+        voice: "DW-303",
+        pattern: sequenceSteps,
+      },
       loopz: {
         bpm: loopzBpm,
         bars: loopzBars,
@@ -401,7 +435,81 @@ export default function SynthStudioRefined() {
   );
 
   const otherWorkspace = () => {
-    if (section === "Sequence") return <section className="sf-panel sf-sequencer"><div className="sf-panel-heading"><div><span className="sf-eyebrow">JAMFLOW AD-202 · 24 PPQN</span><h2>Step sequencer</h2></div><span className="sf-live-tag">124 BPM</span></div>{steps.map((activeSteps, track) => <div className="sf-step-row" key={track}><b>{["KICK", "SNARE", "HAT", "PERC"][track]}</b>{Array.from({ length: 16 }, (_, index) => <button key={index} className={activeSteps.includes(index) ? "on" : ""} aria-label={`Track ${track + 1}, step ${index + 1}`} />)}</div>)}</section>;
+    if (section === "Sequence") return (
+      <section className="sf-panel sf-sequencer">
+        <div className="sf-panel-heading">
+          <div><span className="sf-eyebrow">DW-303 · PATTERN A</span><h2>16-step sequencer</h2></div>
+          <label className="sf-sequence-tempo">
+            <span>TEMPO</span>
+            <input aria-label="Sequencer tempo" type="range" min="40" max="240" value={sequenceBpm} onChange={(event) => setSequenceBpm(Number(event.target.value))} />
+            <b>{sequenceBpm}<small>BPM</small></b>
+          </label>
+        </div>
+        <div className="sf-sequence-grid" role="group" aria-label="DW-303 pattern steps">
+          {sequenceSteps.map((step, index) => (
+            <button
+              key={`303-step-${index}`}
+              type="button"
+              className={`sf-sequence-step${step.gate ? " active" : ""}${selectedSequenceStep === index ? " selected" : ""}${index % 4 === 0 ? " beat" : ""}`}
+              aria-label={`Step ${index + 1}: ${step.gate ? midiNoteLabel(step.midi) : "rest"}${step.accent ? ", accent" : ""}${step.slide ? ", slide" : ""}`}
+              aria-pressed={selectedSequenceStep === index}
+              onClick={() => setSelectedSequenceStep(index)}
+            >
+              <span>{String(index + 1).padStart(2, "0")}</span>
+              <small>{step.gate ? midiNoteLabel(step.midi) : "REST"}</small>
+              <i>{step.gate ? `${step.accent ? "A" : ""}${step.slide ? "S" : ""}` || "·" : "—"}</i>
+            </button>
+          ))}
+        </div>
+        <div className="sf-sequence-step-editor">
+          <span className="sf-sequence-edit-label">EDIT STEP {String(selectedSequenceStep + 1).padStart(2, "0")}</span>
+          <label className="sf-sequence-note">
+            <span>PITCH</span>
+            <select
+              aria-label="Selected step pitch"
+              value={activeSequenceStep.midi}
+              disabled={!activeSequenceStep.gate}
+              onChange={(event) => updateSelectedSequenceStep({ midi: Number(event.target.value) })}
+            >
+              {noteOptions.map((midi) => <option key={midi} value={midi}>{midiNoteLabel(midi)}</option>)}
+            </select>
+          </label>
+          <button
+            type="button"
+            className={`sf-sequence-modifier${activeSequenceStep.gate ? " enabled" : ""}`}
+            aria-pressed={activeSequenceStep.gate}
+            onClick={() => updateSelectedSequenceStep({ gate: !activeSequenceStep.gate, accent: activeSequenceStep.gate ? false : activeSequenceStep.accent, slide: activeSequenceStep.gate ? false : activeSequenceStep.slide })}
+          >
+            {activeSequenceStep.gate ? "NOTE ON" : "REST"}
+          </button>
+          <button
+            type="button"
+            className={`sf-sequence-modifier${activeSequenceStep.accent ? " enabled" : ""}`}
+            aria-pressed={activeSequenceStep.accent}
+            disabled={!activeSequenceStep.gate}
+            onClick={() => updateSelectedSequenceStep({ accent: !activeSequenceStep.accent })}
+          >
+            ACCENT
+          </button>
+          <button
+            type="button"
+            className={`sf-sequence-modifier${activeSequenceStep.slide ? " enabled" : ""}`}
+            aria-pressed={activeSequenceStep.slide}
+            disabled={!activeSequenceStep.gate}
+            onClick={() => updateSelectedSequenceStep({ slide: !activeSequenceStep.slide })}
+          >
+            SLIDE
+          </button>
+        </div>
+        <div className="sf-sequence-footer">
+          <span>ONE MONO VOICE · PATTERN A · 16 STEPS</span>
+          <div>
+            <button type="button" className="sf-sequence-clear" onClick={() => setSequenceSteps((current) => current.map((step) => ({ ...step, gate: false, accent: false, slide: false })))}>CLEAR</button>
+            <button type="button" className="sf-sequence-play" aria-pressed={sequencePlaying} onClick={() => setSequencePlaying((current) => !current)}>{sequencePlaying ? "■ STOP" : "▶ PLAY"}</button>
+          </div>
+        </div>
+      </section>
+    );
     if (section === "Effects") return <section className="sf-panel"><div className="sf-panel-heading"><div><span className="sf-eyebrow">SHARED SIGNAL PATH</span><h2>Pedalboard</h2></div><span className="sf-live-tag">SYNTH → FX → MASTER</span></div><div className="sf-effects-grid">{["Overdrive", "Stereo chorus", "Reverb", "Master limiter"].map((name, index) => <div className="sf-effect" key={name}><span>0{index + 1} / STOMPFLOW</span><b>{name}</b><input type="range" min="0" max="100" defaultValue={[58, 34, 42, 82][index]} /></div>)}</div></section>;
     if (section === "LOOPZ") return (
       <section className="sf-panel sf-loopz">

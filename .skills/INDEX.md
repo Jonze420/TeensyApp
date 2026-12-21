@@ -25,3 +25,13 @@ For each future skill used, generated, or downloaded:
 1. Keep its files under `.skills/<skill-name>/`.
 2. Add its source, date, and short purpose here.
 3. Keep `.skills/` excluded from app build and deployment inputs.
+
+### Used on 2026-12-21
+
+- **Source:** Replit built-in `.local/skills/reading-uploaded-files`; **Purpose:** inspect the attached HTML references without dumping entire files.
+- **Source:** Replit built-in `.local/skills/mobile-ui`; **Purpose:** keep the selected Expo synth interface context in scope.
+- **Source:** Replit built-in `.local/skills/design`; **Purpose:** guide a small, in-place mockup refinement.
+- **Source:** Replit built-in `.local/skills/mockup-sandbox` and its orchestration reference; **Purpose:** update the selected preview frame and attach follow-up suggestions.
+- **Source:** Replit built-in `.local/skills/canvas` and its API/suggestion references; **Purpose:** inspect and update the selected canvas frame.
+- **Source:** Workspace skill `.local/custom_skills/make-ui-responsive-across-devices`; **Purpose:** keep the 16-step editor usable at narrow widths.
+- **Source:** Workspace skill `.local/custom_skills/meet-an-accessibility-baseline`; **Purpose:** label step controls and retain keyboard focus visibility.
