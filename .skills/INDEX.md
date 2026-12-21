@@ -37,3 +37,11 @@ For each future skill used, generated, or downloaded:
 - **Source:** Replit built-in `.local/skills/canvas` and its API/suggestion references; **Purpose:** inspect and update the selected canvas frame.
 - **Source:** Workspace skill `.local/custom_skills/make-ui-responsive-across-devices`; **Purpose:** keep the 16-step editor usable at narrow widths.
 - **Source:** Workspace skill `.local/custom_skills/meet-an-accessibility-baseline`; **Purpose:** label step controls and retain keyboard focus visibility.
+
+### LOOPZ panel refinement — 2026-12-21
+
+- **Source:** Replit built-in `.local/skills/design`; copy: `.skills/design/SKILL.md`; **Purpose:** refine the existing LOOPZ screen to match its selected reference.
+- **Source:** Replit built-in `.local/skills/delegation`; copy: `.skills/delegation/SKILL.md`; **Purpose:** scope and review the focused design implementation.
+- **Source:** Replit built-in `.local/skills/mobile-ui`; copy: `.skills/mobile-ui/SKILL.md`; **Purpose:** preserve Expo and React Native interaction conventions.
+- **Source:** Workspace skill `.local/custom_skills/make-ui-responsive-across-devices`; copy: `.skills/make-ui-responsive-across-devices/SKILL.md`; **Purpose:** check LOOPZ in portrait and landscape layouts.
+- **Source:** Workspace skill `.local/custom_skills/meet-an-accessibility-baseline`; copy: `.skills/meet-an-accessibility-baseline/SKILL.md`; **Purpose:** retain labeled, touch-accessible drawer controls.

@@ -56,6 +56,7 @@ export function LoopzWorkspace() {
       />
       <LoopzDrawer
         state={state}
+        update={update}
         loopz={loopz}
         selectedLayerId={selectedLayerId}
         onSelectLayer={setRequestedLayerId}
@@ -79,5 +80,5 @@ export function LoopzWorkspace() {
 }
 
 const styles = StyleSheet.create({
-  workspace: { flex: 0, gap: 8 },
+  workspace: { flex: 1, minHeight: 0, gap: 8 },
 });

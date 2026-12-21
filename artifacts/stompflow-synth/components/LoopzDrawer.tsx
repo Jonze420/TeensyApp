@@ -10,6 +10,7 @@ import { LOOPZ_MAX_LAYERS } from '@/lib/loopz-project';
 
 type Props = {
   state: StudioState;
+  update: (partial: Partial<StudioState>) => void;
   loopz: LoopzContextValue;
   selectedLayerId: string | null;
   onSelectLayer: (id: string) => void;
@@ -23,9 +24,11 @@ const MODULES = [
   { id: 'files', label: '.420 FILES', title: 'Project files' },
 ] as const;
 type ModuleId = (typeof MODULES)[number]['id'];
+const BAR_CHOICES = [1, 2, 4, 8, 16] as const;
 
 export function LoopzDrawer({
   state,
+  update,
   loopz,
   selectedLayerId,
   onSelectLayer,
@@ -48,12 +51,12 @@ export function LoopzDrawer({
   const colors = useColors();
   const { height: windowHeight } = useWindowDimensions();
   const [moduleBodyHeight, setModuleBodyHeight] = useState(0);
-  const maxExpandedHeight = Math.min(500, Math.round(windowHeight * (windowHeight < 600 ? 0.72 : 0.56)));
-  const moduleTabsHeight = MODULES.length * 44 + (MODULES.length - 1) * 7 + 8;
-  const contentHeight = 44 + moduleTabsHeight + moduleBodyHeight + 2;
+  const maxExpandedHeight = Math.min(500, Math.round(windowHeight * (windowHeight < 600 ? 0.68 : 0.52)));
+  const moduleTabsHeight = 50;
+  const contentHeight = 48 + moduleTabsHeight + moduleBodyHeight + 2;
   const drawerHeight = expanded
-    ? Math.min(maxExpandedHeight, Math.max(150, contentHeight))
-    : 50;
+    ? Math.min(maxExpandedHeight, Math.max(160, contentHeight))
+    : 52;
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
@@ -85,13 +88,14 @@ export function LoopzDrawer({
       </View>
       {expanded ? (
         <>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.moduleTabs}>
+          <View accessibilityRole="tablist" style={[styles.moduleTabs, { borderBottomColor: colors.border }]}>
             {MODULES.map((item) => {
               const selected = item.id === activeModule;
               return (
                 <Pressable
                   key={item.id}
                   accessibilityRole="tab"
+                  accessibilityLabel={item.id === 'files' ? 'Project files module' : `${item.title} module`}
                   accessibilityState={{ selected }}
                   onPress={() => {
                     setModuleBodyHeight(0);
@@ -104,7 +108,7 @@ export function LoopzDrawer({
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
           <ScrollView
             key={activeModule}
             style={styles.moduleBody}
@@ -118,10 +122,122 @@ export function LoopzDrawer({
           >
         {activeModule === 'session' ? (
           <>
-            <View style={styles.buttonRow}>
-              <Tag tone={state.loopzSync ? 'secondary' : 'muted'}>{state.loopzSync ? 'TEMPO SYNCED' : 'TEMPO FREE'}</Tag>
-              <Tag tone={loopz.phase === 'playing' ? 'secondary' : 'muted'}>{loopz.phase.toUpperCase()}</Tag>
-              <Text style={[styles.progressText, { color: colors.mutedForeground }]}>{Math.round(loopz.progress * 100)}%</Text>
+            <View style={[styles.clockPanel, { borderColor: colors.border, backgroundColor: colors.background }]}>
+              <View style={styles.clockHeading}>
+                <Text style={[styles.sectionEyebrow, { color: colors.mutedForeground }]}>CLOCK / LOOP LENGTH</Text>
+                <Tag tone={state.loopzSync ? 'secondary' : 'muted'}>{state.loopzSync ? 'SYNCED' : 'FREE'}</Tag>
+              </View>
+              <View style={styles.clockRow}>
+                <View style={styles.tempoControl}>
+                  <LoopzSlider
+                    label={state.loopzSync ? 'Studio tempo' : 'Loop tempo'}
+                    value={state.loopzSync ? state.bpm : state.loopzBpm}
+                    min={40}
+                    max={240}
+                    step={1}
+                    formatValue={(value) => `${Math.round(value)} BPM`}
+                    accessibilityLabel={state.loopzSync ? 'Loop tempo synchronized with studio tempo' : 'Loop tempo'}
+                    onChange={(value) => update(state.loopzSync ? { bpm: value } : { loopzBpm: value })}
+                    testID="loopz-tempo-slider"
+                    disabled={loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
+                  />
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={state.loopzSync ? 'Disable tempo sync' : 'Synchronize tempo with the studio'}
+                  accessibilityState={{ selected: state.loopzSync, disabled: loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing' }}
+                  disabled={loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
+                  onPress={() => update({ loopzSync: !state.loopzSync, ...(!state.loopzSync ? { loopzBpm: state.bpm } : {}) })}
+                  style={[styles.syncButton, { borderColor: state.loopzSync ? colors.secondary : colors.border, backgroundColor: state.loopzSync ? `${colors.secondary}16` : colors.card }]}
+                  testID="loopz-tempo-sync"
+                >
+                  <Ionicons name="sync-outline" size={15} color={state.loopzSync ? colors.secondary : colors.mutedForeground} />
+                  <Text style={[styles.syncButtonText, { color: state.loopzSync ? colors.secondary : colors.mutedForeground }]}>SYNC</Text>
+                </Pressable>
+              </View>
+              <View style={styles.clockSettings}>
+                <View style={styles.barsControl}>
+                  <Text style={[styles.sectionEyebrow, { color: colors.mutedForeground }]}>BARS</Text>
+                  <View style={styles.barChoices}>
+                    {BAR_CHOICES.map((bars) => {
+                      const selected = state.loopzBars === bars;
+                      return (
+                        <Pressable
+                          key={bars}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${bars} ${bars === 1 ? 'bar' : 'bars'}`}
+                          accessibilityState={{ selected, disabled: loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing' }}
+                          disabled={loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
+                          onPress={() => update({ loopzBars: bars })}
+                          style={[styles.barChoice, { borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? `${colors.primary}18` : colors.card }]}
+                          testID={`loopz-bars-${bars}`}
+                        >
+                          <Text style={[styles.barChoiceText, { color: selected ? colors.primary : colors.mutedForeground }]}>{bars}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={state.loopzClickEnabled ? 'Turn click off' : 'Turn click on'}
+                  accessibilityState={{ selected: state.loopzClickEnabled, disabled: loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing' }}
+                  disabled={loopz.isBusy || loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
+                  onPress={() => update({ loopzClickEnabled: !state.loopzClickEnabled })}
+                  style={[styles.clickButton, { borderColor: state.loopzClickEnabled ? colors.secondary : colors.border, backgroundColor: state.loopzClickEnabled ? `${colors.secondary}16` : colors.card }]}
+                  testID="loopz-click-toggle"
+                >
+                  <Ionicons name="volume-high-outline" size={15} color={state.loopzClickEnabled ? colors.secondary : colors.mutedForeground} />
+                  <Text style={[styles.clickButtonText, { color: state.loopzClickEnabled ? colors.secondary : colors.mutedForeground }]}>CLICK {state.loopzClickEnabled ? 'ON' : 'OFF'}</Text>
+                </Pressable>
+              </View>
+            </View>
+            <View style={styles.transportHeader}>
+              <Text style={[styles.sectionEyebrow, { color: colors.mutedForeground }]}>SESSION TRANSPORT</Text>
+              <View style={styles.playbackStatus}>
+                <Text style={[styles.progressText, { color: colors.secondary }]}>{Math.round(loopz.progress * 100)}%</Text>
+                <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+                  <View style={[styles.progressFill, { backgroundColor: colors.primary, width: `${Math.round(loopz.progress * 100)}%` }]} />
+                </View>
+              </View>
+            </View>
+            <View style={styles.transportRow}>
+              <TransportControl
+                label={loopz.phase === 'recording' ? 'RECORDING' : 'RECORD'}
+                icon="radio-button-on-outline"
+                color={colors.destructive}
+                active={loopz.phase === 'recording'}
+                disabled={loopz.isBusy || loopz.phase === 'overdubbing' || loopz.phase === 'playing' || loopz.layers.length >= LOOPZ_MAX_LAYERS || !loopz.isHydrated}
+                onPress={() => { void loopz.recordLayer(); }}
+                testID="loopz-record"
+              />
+              <TransportControl
+                label={loopz.phase === 'overdubbing' ? 'OVERDUBBING' : 'OVERDUB'}
+                icon="layers-outline"
+                color={colors.secondary}
+                active={loopz.phase === 'overdubbing'}
+                disabled={loopz.isBusy || loopz.phase !== 'playing' || loopz.layers.length === 0}
+                onPress={() => { void loopz.recordLayer(); }}
+                testID="loopz-overdub"
+              />
+              <TransportControl
+                label={loopz.phase === 'playing' ? 'PLAYING' : 'PLAY'}
+                icon="play"
+                color={colors.primary}
+                active={loopz.phase === 'playing'}
+                disabled={loopz.isBusy || loopz.layers.length === 0 || loopz.phase === 'playing'}
+                onPress={() => { void loopz.play(); }}
+                testID="loopz-play"
+              />
+              <TransportControl
+                label="STOP"
+                icon="stop"
+                color={colors.destructive}
+                active={false}
+                disabled={loopz.phase === 'standby' && !loopz.isBusy}
+                onPress={() => { void loopz.stop(); }}
+                testID="loopz-stop"
+              />
             </View>
             <ActionButton label="EMERGENCY STOP" icon={<Ionicons name="warning-outline" size={14} color={colors.destructive} />} destructive compact onPress={onEmergencyStop} testID="loopz-emergency-stop" />
             {loopz.error ? <StatusMessage tone="error">{loopz.error}</StatusMessage> : null}
@@ -139,8 +255,10 @@ export function LoopzDrawer({
                 isBusy={loopz.isBusy}
                 isRecording={loopz.phase === 'recording' || loopz.phase === 'overdubbing'}
                 canDuplicate={loopz.layers.length < LOOPZ_MAX_LAYERS}
+                isPlaying={loopz.phase === 'playing' && loopz.playingLayerId === layer.id}
                 durationMs={loopz.durationSeconds * 1000}
                 onSelect={() => onSelectLayer(layer.id)}
+                onPreview={() => loopz.phase === 'playing' && loopz.playingLayerId === layer.id ? void loopz.stop() : void loopz.playLayer(layer.id)}
                 onToggleMenu={() => onOpenLayerMenuId(openLayerMenuId === layer.id ? null : layer.id)}
                 onCloseMenu={() => onOpenLayerMenuId(null)}
                 onDuplicate={async () => {
@@ -176,6 +294,46 @@ export function LoopzDrawer({
   );
 }
 
+function TransportControl({
+  label,
+  icon,
+  color,
+  active,
+  disabled,
+  onPress,
+  testID,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  color: string;
+  active: boolean;
+  disabled: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.transportControl,
+        {
+          borderColor: active ? color : `${color}66`,
+          backgroundColor: active ? `${color}20` : `${color}0A`,
+          opacity: disabled ? 0.42 : pressed ? 0.72 : 1,
+        },
+      ]}
+      testID={testID}
+    >
+      <Ionicons name={icon} size={14} color={color} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.transportControlText, { color }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function LayerControls({
   index,
   layer,
@@ -184,8 +342,10 @@ function LayerControls({
   isBusy,
   isRecording,
   canDuplicate,
+  isPlaying,
   durationMs,
   onSelect,
+  onPreview,
   onToggleMenu,
   onCloseMenu,
   onDuplicate,
@@ -199,8 +359,10 @@ function LayerControls({
   isBusy: boolean;
   isRecording: boolean;
   canDuplicate: boolean;
+  isPlaying: boolean;
   durationMs: number;
   onSelect: () => void;
+  onPreview: () => void;
   onToggleMenu: () => void;
   onCloseMenu: () => void;
   onDuplicate: () => Promise<void>;
@@ -237,6 +399,17 @@ function LayerControls({
     <View style={[styles.layerCard, { borderWidth: selected ? 2 : 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: colors.background }]}>
       <View style={styles.layerHeading}>
         <Text style={[styles.layerName, { color: colors.foreground }]} numberOfLines={1}>{String(index + 1).padStart(2, '0')} · {layer.name}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? `Stop ${layer.name} preview` : `Preview ${layer.name}`}
+          accessibilityState={{ selected: isPlaying, disabled: isBusy || isRecording }}
+          disabled={isBusy || isRecording}
+          onPress={onPreview}
+          style={[styles.previewAction, { borderColor: isPlaying ? colors.primary : colors.border, backgroundColor: isPlaying ? `${colors.primary}16` : colors.card, opacity: isBusy || isRecording ? 0.45 : 1 }]}
+          testID={`loopz-layer-${index}-preview`}
+        >
+          <Ionicons name={isPlaying ? 'pause' : 'play'} size={14} color={isPlaying ? colors.primary : colors.secondary} />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${selected ? 'Selected' : 'Select'} LOOPZ layer ${layer.name}`}
@@ -410,27 +583,49 @@ function LayerMenuAction({
 
 const styles = StyleSheet.create({
   drawer: { flexShrink: 0, borderWidth: 1, borderRadius: 14, overflow: 'hidden', marginTop: 0 },
-  handleArea: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, gap: 10 },
+  handleArea: { minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, gap: 10 },
   handle: { width: 30, height: 4, borderRadius: 2 },
   drawerHeading: { flex: 1 },
   drawerTitle: { fontFamily: 'Inter_700Bold', fontSize: 12, letterSpacing: 0.4 },
   drawerHint: { fontFamily: 'Inter_600SemiBold', fontSize: 8, letterSpacing: 0.8, marginTop: 2 },
-  moduleTabs: { flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 4, gap: 7 },
-  moduleTab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 11, borderWidth: 1, borderRadius: 7 },
+  moduleTabs: { height: 50, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 3, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  moduleTab: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4, borderWidth: 1, borderRadius: 7 },
   moduleTabText: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 0.8, textAlign: 'center' },
   moduleBody: { flex: 1, minHeight: 0 },
-  moduleBodyContent: { padding: 10, paddingTop: 2, gap: 8 },
+  moduleBodyContent: { padding: 9, paddingTop: 7, gap: 8 },
   controlsRow: { flexDirection: 'row', gap: 8 },
   buttonRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   progressText: { marginLeft: 'auto', fontFamily: 'Inter_700Bold', fontSize: 10 },
+  clockPanel: { borderWidth: 1, borderRadius: 9, padding: 8, gap: 7 },
+  clockHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  sectionEyebrow: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.85 },
+  clockRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  tempoControl: { flex: 1, minWidth: 120 },
+  syncButton: { minWidth: 66, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderRadius: 7, paddingHorizontal: 8 },
+  syncButtonText: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.55 },
+  clockSettings: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  barsControl: { flex: 1, minWidth: 0, gap: 5 },
+  barChoices: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  barChoice: { flex: 1, maxWidth: 48, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 6 },
+  barChoiceText: { fontFamily: 'Inter_700Bold', fontSize: 10 },
+  clickButton: { minWidth: 100, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderRadius: 7, paddingHorizontal: 8 },
+  clickButtonText: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.5 },
+  transportHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 2 },
+  playbackStatus: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  progressTrack: { width: 64, height: 3, borderRadius: 2, overflow: 'hidden' },
+  progressFill: { height: 3, borderRadius: 2 },
+  transportRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  transportControl: { flexBasis: 66, flexGrow: 1, minWidth: 62, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderRadius: 7, paddingHorizontal: 5 },
+  transportControlText: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.35 },
   emptyCopy: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 18, paddingVertical: 8 },
   fileCopy: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 18, marginBottom: 4 },
   layerCard: { borderWidth: 1, borderRadius: 9, padding: 9, gap: 5 },
   layerHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   layerName: { flex: 1, fontFamily: 'Inter_700Bold', fontSize: 11 },
-  smallAction: { minHeight: 40, minWidth: 52, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
-  selectAction: { minHeight: 40, minWidth: 54, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
-  menuToggle: { width: 40, height: 40, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  smallAction: { minHeight: 44, minWidth: 52, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
+  selectAction: { minHeight: 44, minWidth: 54, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
+  previewAction: { width: 44, height: 44, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  menuToggle: { width: 44, height: 44, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   smallActionText: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.5 },
   layerMenu: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, borderWidth: 1, borderRadius: 8, padding: 6 },
   layerMenuAction: { minHeight: 44, flexBasis: '46%', flexGrow: 1, borderWidth: 1, borderRadius: 7, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 7 },
