@@ -204,6 +204,164 @@ export function validatePortableLayers(value: unknown): LoopzPortableLayer[] {
   });
 }
 
+export const STOMPFLOW_420_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
+const SOURCE_MAX_LOOPZ_TRACKS = 24;
+const SOURCE_MAX_TRACK_AUDIO_BYTES = 10 * 1024 * 1024;
+const SOURCE_MAX_TOTAL_AUDIO_BYTES = 50 * 1024 * 1024;
+const MIN_SOURCE_BPM = 60;
+const MAX_SOURCE_BPM = 200;
+
+export type ConvertedStompFlow420Project = {
+  projectTitle: string;
+  bpm: number;
+  bars: number;
+  clickEnabled?: boolean;
+  layers: LoopzPortableLayer[];
+};
+
+/**
+ * Converts the linked StompFlow Android project's stompflow.420 envelope
+ * into this app's portable LOOPZ layer model. Synth-only project data is
+ * deliberately not applied because it uses a different schema.
+ */
+export function convertStompFlow420Project(input: unknown): ConvertedStompFlow420Project {
+  const root = asRecord(input, 'The StompFlow .420 project is invalid.');
+  if (root.format !== 'stompflow.420') {
+    throw new Error('This file is not a StompFlow .420 project.');
+  }
+  if (!Number.isInteger(root.formatVersion) || Number(root.formatVersion) < 1 || Number(root.formatVersion) > 2) {
+    throw new Error('This StompFlow .420 version is not supported. Supported versions are 1 and 2.');
+  }
+  if (typeof root.exportedAt !== 'string' || !Number.isFinite(Date.parse(root.exportedAt))) {
+    throw new Error('The StompFlow .420 export date is missing or invalid.');
+  }
+
+  const data = asRecord(root.data, 'The StompFlow .420 project data is missing.');
+  const settings = asRecord(data.settings, 'The StompFlow .420 settings are missing.');
+  const projectTempo = boundedNumber(settings.tempo, MIN_SOURCE_BPM, MAX_SOURCE_BPM, 'project tempo');
+  const loopz = asRecord(data.loopz, 'This StompFlow .420 project has no embedded LOOPZ audio.');
+  if (loopz.format !== 'stompflow-loopz' || loopz.version !== 1) {
+    throw new Error('This StompFlow .420 LOOPZ extension is not supported.');
+  }
+
+  const preset = asRecord(loopz.preset, 'The embedded LOOPZ preset is missing.');
+  if (preset.format !== 'stompflow-preset' || preset.version !== 1) {
+    throw new Error('The embedded StompFlow LOOPZ preset version is not supported.');
+  }
+  const tracks = preset.tracks;
+  if (!Array.isArray(tracks) || tracks.length === 0 || tracks.length > SOURCE_MAX_LOOPZ_TRACKS) {
+    throw new Error(`The embedded StompFlow LOOPZ project must contain 1–${SOURCE_MAX_LOOPZ_TRACKS} tracks.`);
+  }
+  if (tracks.length > LOOPZ_MAX_LAYERS) {
+    throw new Error(`This StompFlow project has ${tracks.length} LOOPZ tracks; Synth supports up to ${LOOPZ_MAX_LAYERS}.`);
+  }
+
+  const audioFiles = asRecord(loopz.audioFiles, 'The embedded LOOPZ audio files are missing.');
+  const audioByName = new Map<string, string>();
+  let encodedAudioBytes = 0;
+  for (const [fileName, encoded] of Object.entries(audioFiles)) {
+    const normalizedName = fileName.toLowerCase();
+    if (!/^track-\d+\.wav$/.test(normalizedName)) {
+      throw new Error('The embedded LOOPZ audio contains an unsupported filename.');
+    }
+    if (audioByName.has(normalizedName)) {
+      throw new Error(`The embedded LOOPZ audio contains duplicate file ${normalizedName}.`);
+    }
+    if (typeof encoded !== 'string') {
+      throw new Error(`Embedded LOOPZ audio ${normalizedName} is invalid.`);
+    }
+    encodedAudioBytes += encoded.length;
+    if (encodedAudioBytes > Math.ceil(SOURCE_MAX_TOTAL_AUDIO_BYTES * 4 / 3)) {
+      throw new Error('The embedded LOOPZ audio exceeds the 50 MB total limit.');
+    }
+    audioByName.set(normalizedName, encoded);
+  }
+
+  const bpm = optionalBpm(preset.bpm, projectTempo);
+  const bars = resolveBars(preset.bars, preset.loopSeconds, bpm);
+  const exportedAt = Date.parse(root.exportedAt);
+  let decodedAudioBytes = 0;
+
+  const layers = tracks.map((value, index): LoopzPortableLayer => {
+    const track = asRecord(value, `LOOPZ track ${index + 1} metadata is invalid.`);
+    const rawAudioFile = typeof track.audioFile === 'string' ? track.audioFile : `track-${index + 1}.wav`;
+    const audioFile = rawAudioFile.split(/[\\/]/).pop()?.toLowerCase() ?? '';
+    if (!/^track-\d+\.wav$/.test(audioFile)) {
+      throw new Error(`LOOPZ track ${index + 1} references an invalid audio filename.`);
+    }
+    const encoded = audioByName.get(audioFile);
+    if (!encoded) throw new Error(`The StompFlow .420 project is missing ${audioFile}.`);
+
+    const wavBytes = decodeBase64Bytes(encoded);
+    if (wavBytes.byteLength === 0 || wavBytes.byteLength > SOURCE_MAX_TRACK_AUDIO_BYTES) {
+      throw new Error(`${audioFile} is empty or exceeds the 10 MB per-track limit.`);
+    }
+    decodedAudioBytes += wavBytes.byteLength;
+    if (decodedAudioBytes > SOURCE_MAX_TOTAL_AUDIO_BYTES) {
+      throw new Error('The embedded LOOPZ audio exceeds the 50 MB total limit.');
+    }
+
+    const decoded = decodeMonoPcmWav(wavBytes);
+    const samples = resampleMono(decoded.samples, decoded.sampleRate, LOOPZ_SAMPLE_RATE);
+    const durationMs = Math.round(samples.length / LOOPZ_SAMPLE_RATE * 1000);
+    if (durationMs < 1 || durationMs > 96_000) {
+      throw new Error(`LOOPZ track ${index + 1} must be no longer than 96 seconds.`);
+    }
+    const name = typeof track.name === 'string' && track.name.trim()
+      ? track.name.trim().slice(0, 48)
+      : `LOOP ${String(index + 1).padStart(2, '0')}`;
+    const volume = track.volume === undefined ? 1 : boundedNumber(track.volume, 0, 1, `track ${index + 1} volume`);
+    const muted = track.muted === undefined ? false : track.muted;
+    if (typeof muted !== 'boolean') throw new Error(`LOOPZ track ${index + 1} mute setting is invalid.`);
+
+    return {
+      id: `stompflow-420-layer-${index + 1}`,
+      name,
+      durationMs,
+      sampleRate: LOOPZ_SAMPLE_RATE,
+      offsetPct: 0,
+      volumePct: Math.round(volume * 100),
+      muted,
+      filterHz: 20_000,
+      distortionPct: 0,
+      fadeInPct: 0,
+      fadePct: 0,
+      createdAt: exportedAt,
+      audioBase64: encodeBytesBase64(encodeMonoPcmWav(samples, LOOPZ_SAMPLE_RATE)),
+    };
+  });
+
+  const clickEnabled = typeof preset.metronomeOn === 'boolean'
+    ? preset.metronomeOn
+    : typeof preset.clickEnabled === 'boolean'
+      ? preset.clickEnabled
+      : undefined;
+  const sourceExtension = data.stompflowSynth;
+  const session = isRecord(sourceExtension) && isRecord(sourceExtension.session)
+    ? sourceExtension.session
+    : null;
+  const projectTitle = typeof session?.title === 'string' && session.title.trim()
+    ? session.title.trim().slice(0, 120)
+    : 'StompFlow LOOPZ project';
+
+  return { projectTitle, bpm, bars, clickEnabled, layers };
+}
+
+function resolveBars(value: unknown, loopSeconds: unknown, bpm: number): number {
+  if (Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 16) return Number(value);
+  const seconds = Number(loopSeconds);
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return Math.max(1, Math.min(16, Math.round(seconds * bpm / 240)));
+  }
+  return 2;
+}
+
+function optionalBpm(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  if (Number.isFinite(parsed) && parsed >= MIN_SOURCE_BPM && parsed <= MAX_SOURCE_BPM) return parsed;
+  return fallback;
+}
+
 function bounded(value: unknown, min: number, max: number, label: string): number {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < min || parsed > max) throw new Error(`LOOPZ ${label} is out of range.`);
@@ -219,6 +377,19 @@ function requireText(value: unknown, label: string, maxLength: number): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function asRecord(value: unknown, message: string): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error(message);
+  return value;
+}
+
+function boundedNumber(value: unknown, min: number, max: number, label: string): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+    throw new Error(`LOOPZ ${label} must be between ${min} and ${max}.`);
+  }
+  return parsed;
 }
 
 function writeAscii(view: DataView, offset: number, value: string) {

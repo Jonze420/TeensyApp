@@ -42,7 +42,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 ## Architecture decisions
 
 - Keep patches, patterns, settings, and project snapshots on-device with AsyncStorage; the mobile app does not require the API server.
-- Treat the `.420` JSON bundle as the StompFlow Studios interchange format; update its versioned normalizer and exporter together if the format changes.
+- Keep Synth's `stompflow-studios-420` JSON bundle as its canonical save/export format. Import the linked StompFlow `stompflow.420` v1–2 format through a LOOPZ adapter; update each versioned importer and exporter deliberately if a format changes.
 - Define feature modules as `RackPaneDefinition` entries; the shared rack owns ordering, collapse, sizing, and local layout persistence so new modules can be added without rebuilding the panel system.
 - Use live Web Audio in the web preview and `react-native-audio-api` in custom iOS/Android builds. Synth and live input share the local trim → overdrive → stereo chorus → reverb → master → limiter graph.
 - Keep LOOPZ audio local by default: use browser IndexedDB on web and app documents on native, and embed portable PCM WAV layers in `.420` exports. Convert legacy StompFlow preset ZIPs into the current layer model on import.
@@ -50,7 +50,7 @@ StompFlow Synth is a mobile DW-8000-inspired instrument and `.420` project compa
 - Route `SYNTH_ONLY`, `GUITAR_LINE`, and `HYBRID_MIX` through the same signal graph; keep their `.420` serialization and live DSP configuration in sync.
 - Keep master Play/Stop in the shared studio header and route it through the same global sequencer transport shown on the Sequence screen.
 - Use Web MIDI and Web Bluetooth in supported browsers; native USB/BLE-MIDI transport requires a custom Expo native build. Expo Go cannot connect phone MIDI hardware.
-- Keep project import/export within the existing `.420` format. Direct Teensy-compatible MIDI transport and LOOPZ audio capture are implemented; legacy LOOPZ preset ZIPs are accepted as an import source and converted to `.420` layers.
+- Keep project save/export within Synth's `.420` format. Direct Teensy-compatible MIDI transport and LOOPZ audio capture are implemented; legacy LOOPZ preset ZIPs and linked StompFlow `.420` v1–2 files are import sources converted to Synth `.420` layers.
 - Keep one shared Expo Router source for iOS, Android, and web; place platform-specific development notes under `artifacts/stompflow-synth/platforms/`.
 - Preserve the root workspace lockfile and shared packages. `.easignore` and `.replitignore` exclude caches, uploads, logs, skills, guides, and generated build output without deleting workspace files.
 - Use one global revision for coordinated platform releases: `x.y.z(rev#)`. `version:next` updates iOS `buildNumber`, Android `versionCode`, Expo metadata, and the web export together; build all targets from the same source commit.

@@ -14,3 +14,5 @@ The complete LOOPZ session, including audio layers, uses the existing `.420` pro
 **Why:** The user explicitly specified that LOOPZ uses `.420` files to save and load.
 
 **How to apply:** Include loop settings and layer audio in `.420` exports and restore them from `.420` imports.
+
+Keep legacy preset ZIP import as a migration path only; do not replace `.420` project save/load with ZIP storage.

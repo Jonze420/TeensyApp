@@ -10,7 +10,14 @@ import { applyProjectBundle, makeProjectBundle, type LoopzPortableLayer } from '
 import { useLoopz } from '@/contexts/LoopzContext';
 import { useStudio } from '@/contexts/StudioContext';
 import { useColors } from '@/hooks/useColors';
-import { encodeBytesBase64, encodeMonoPcmWav, LOOPZ_MAX_PROJECT_BYTES, validatePortableLayers } from '@/lib/loopz-project';
+import {
+  convertStompFlow420Project,
+  encodeBytesBase64,
+  encodeMonoPcmWav,
+  LOOPZ_MAX_PROJECT_BYTES,
+  STOMPFLOW_420_IMPORT_MAX_BYTES,
+  validatePortableLayers,
+} from '@/lib/loopz-project';
 import { convertLoopzPresetArchive } from '@/lib/loopz-preset';
 
 function safeFileName(name: string) {
@@ -80,7 +87,7 @@ export default function ProjectsScreen() {
           ...metadata,
           audioBase64: encodeBytesBase64(encodeMonoPcmWav(samples, metadata.sampleRate)),
         }));
-        const confirmed = await confirmLoopzPresetReplacement(converted.layers.length);
+        const confirmed = await confirmLoopzReplacement(converted.layers.length, 'LOOPZ preset ZIP');
         if (!confirmed) {
           setMessage('LOOPZ import cancelled. Your current layers were not changed.');
           return;
@@ -98,6 +105,28 @@ export default function ProjectsScreen() {
       const contents = await file.text();
       if (contents.length > LOOPZ_MAX_PROJECT_BYTES) throw new Error('This project file is larger than the 40 MB import limit.');
       const parsed: unknown = JSON.parse(contents);
+      const source420 = typeof parsed === 'object' && parsed !== null && 'format' in parsed
+        && (parsed as { format?: unknown }).format === 'stompflow.420';
+      if (source420) {
+        if (contents.length > STOMPFLOW_420_IMPORT_MAX_BYTES) {
+          throw new Error('This StompFlow .420 file is larger than its 10 MB format limit.');
+        }
+        const converted = convertStompFlow420Project(parsed);
+        const confirmed = await confirmLoopzReplacement(converted.layers.length, 'StompFlow .420');
+        if (!confirmed) {
+          setMessage('StompFlow .420 import cancelled. Your current LOOPZ layers were not changed.');
+          return;
+        }
+        await loopz.replacePortableLayers(converted.layers);
+        update({
+          loopzSync: false,
+          loopzBpm: converted.bpm,
+          loopzBars: converted.bars,
+          ...(typeof converted.clickEnabled === 'boolean' ? { loopzClickEnabled: converted.clickEnabled } : {}),
+        });
+        setMessage(`Imported ${converted.layers.length} LOOPZ layers from “${converted.projectTitle}”. Synth settings were kept. Export a Synth .420 to save this converted session.`);
+        return;
+      }
       const project = typeof parsed === 'object' && parsed !== null && 'format' in parsed
         && (parsed as { format?: unknown }).format === 'stompflow-studios-420';
       let importedLayers: unknown = undefined;
@@ -155,13 +184,13 @@ export default function ProjectsScreen() {
     });
   };
 
-  const confirmLoopzPresetReplacement = async (layerCount: number) => {
-    const description = `This replaces the current LOOPZ audio layers and clock settings with ${layerCount} layers from the ZIP. Your synth, sequencer, and pedalboard will stay unchanged.`;
+  const confirmLoopzReplacement = async (layerCount: number, source: string) => {
+    const description = `This replaces the current LOOPZ audio layers and clock settings with ${layerCount} layers from the ${source}. Your synth, sequencer, and pedalboard will stay unchanged.`;
     if (Platform.OS === 'web' && typeof window !== 'undefined') return window.confirm(`Import this LOOPZ save?\n\n${description}`);
     return await new Promise<boolean>((resolve) => {
       Alert.alert('Replace LOOPZ layers?', description, [
         { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Import LOOPZ save', style: 'destructive', onPress: () => resolve(true) },
+        { text: 'Import LOOPZ audio', style: 'destructive', onPress: () => resolve(true) },
       ]);
     });
   };
@@ -208,7 +237,7 @@ export default function ProjectsScreen() {
       trailing: <Tag tone="secondary">IMPORT</Tag>,
       children: (
         <>
-      <Text style={[styles.importCopy, { color: colors.mutedForeground }]}>Choose a `.420` project, a StompFlow JSON patch backup, or a LOOPZ preset ZIP. ZIP layers are converted into the StompFlow `.420` audio format.</Text>
+      <Text style={[styles.importCopy, { color: colors.mutedForeground }]}>Choose a Synth `.420`, a linked StompFlow `.420` with LOOPZ audio, a JSON patch backup, or a legacy LOOPZ preset ZIP. Imported audio is converted into Synth's `.420` format.</Text>
           <ActionButton label={isWorking ? 'WORKING…' : 'CHOOSE .420 / LOOPZ ZIP'} secondary disabled={isWorking || loopz.isBusy} onPress={() => void importProject()} testID="import-project" />
         </>
       ),

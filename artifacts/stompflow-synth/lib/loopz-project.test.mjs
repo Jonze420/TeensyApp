@@ -5,6 +5,7 @@ import { applyProjectBundle, makeInitialState, makeProjectBundle } from '../cons
 import {
   decodeBase64Bytes,
   decodeMonoPcmWav,
+  convertStompFlow420Project,
   encodeBytesBase64,
   encodeMonoPcmWav,
   loopDurationSeconds,
@@ -132,4 +133,83 @@ test('LOOPZ preset ZIP conversion downmixes stereo WAV and preserves the session
   const reopened = applyProjectBundle(makeInitialState(), JSON.parse(serialized));
   assert.equal(reopened.loopzBpm, 120);
   assert.equal(reopened.loopzClickEnabled, true);
+});
+
+test('linked StompFlow .420 conversion imports embedded LOOPZ audio and keeps its session settings', () => {
+  const wav = encodeMonoPcmWav(new Float32Array(22_050).fill(0.25), 22_050);
+  const source = {
+    format: 'stompflow.420',
+    formatVersion: 2,
+    exportedAt: '2026-12-22T12:00:00.000Z',
+    data: {
+      settings: { tempo: 100 },
+      stompflowSynth: { session: { title: 'Source LOOPZ session' } },
+      loopz: {
+        format: 'stompflow-loopz',
+        version: 1,
+        preset: {
+          format: 'stompflow-preset',
+          version: 1,
+          bpm: 90,
+          bars: 2,
+          loopSeconds: 5.333,
+          tracks: [{ name: 'Imported layer', volume: 0.4, muted: true, audioFile: 'track-1.wav' }],
+        },
+        audioFiles: { 'track-1.wav': encodeBytesBase64(wav) },
+      },
+    },
+  };
+
+  const converted = convertStompFlow420Project(source);
+  const layer = converted.layers[0];
+  const restoredAudio = decodeMonoPcmWav(decodeBase64Bytes(layer.audioBase64));
+
+  assert.equal(converted.projectTitle, 'Source LOOPZ session');
+  assert.equal(converted.bpm, 90);
+  assert.equal(converted.bars, 2);
+  assert.equal(converted.layers.length, 1);
+  assert.equal(layer.name, 'Imported layer');
+  assert.equal(layer.volumePct, 40);
+  assert.equal(layer.muted, true);
+  assert.equal(layer.sampleRate, 22_050);
+  assert.equal(restoredAudio.samples.length, 22_050);
+  assert.ok(Math.abs(restoredAudio.samples[100] - 0.25) < 0.001);
+});
+
+test('linked StompFlow .420 conversion rejects unsupported versions, malformed tracks, and over-capacity sessions', () => {
+  const source = {
+    format: 'stompflow.420',
+    formatVersion: 2,
+    exportedAt: '2026-12-22T12:00:00.000Z',
+    data: {
+      settings: { tempo: 100 },
+      loopz: {
+        format: 'stompflow-loopz',
+        version: 1,
+        preset: {
+          format: 'stompflow-preset',
+          version: 1,
+          bpm: 90,
+          bars: 2,
+          tracks: [{ name: 'Missing audio', audioFile: 'track-1.wav' }],
+        },
+        audioFiles: {},
+      },
+    },
+  };
+  assert.throws(() => convertStompFlow420Project({ ...source, formatVersion: 3 }), /versions are 1 and 2/);
+  assert.throws(() => convertStompFlow420Project(source), /missing track-1\.wav/);
+  assert.throws(() => convertStompFlow420Project({
+    ...source,
+    data: {
+      ...source.data,
+      loopz: {
+        ...source.data.loopz,
+        preset: {
+          ...source.data.loopz.preset,
+          tracks: Array.from({ length: 9 }, (_, index) => ({ name: `Layer ${index + 1}`, audioFile: `track-${index + 1}.wav` })),
+        },
+      },
+    },
+  }), /Synth supports up to 8/);
 });
