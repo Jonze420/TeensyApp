@@ -68,6 +68,7 @@ The converter is validated against source-shaped fixtures, not a real exported `
   adapter does not retain source trim ranges or track colors.
 - Verified Synth workspace typecheck; LOOPZ tests (11), audio tests (14), MIDI
   tests (5); and iOS/Android JavaScript bundle exports.
-- This update is local on branch `agent/loopz-v2-export`. No commit or push to
-  `Jonze420/TeensyApp` was made. Native device sharing, a real LOOPZ-device
-  import, and cloud builds remain unverified.
+- Commit `28b9f85` is pushed to
+  [Jonze420/TeensyApp branch `agent/loopz-v2-export`](https://github.com/Jonze420/TeensyApp/tree/agent/loopz-v2-export).
+  It is not merged into `main`. Native device sharing and import from a real
+  LOOPZ-exported file remain unverified.
