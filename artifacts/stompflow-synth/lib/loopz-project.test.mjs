@@ -161,6 +161,7 @@ test('linked StompFlow .420 conversion imports embedded LOOPZ audio and keeps it
   };
 
   const converted = convertStompFlow420Project(source);
+  const versionOne = convertStompFlow420Project({ ...source, formatVersion: 1 });
   const layer = converted.layers[0];
   const restoredAudio = decodeMonoPcmWav(decodeBase64Bytes(layer.audioBase64));
 
@@ -168,6 +169,7 @@ test('linked StompFlow .420 conversion imports embedded LOOPZ audio and keeps it
   assert.equal(converted.bpm, 90);
   assert.equal(converted.bars, 2);
   assert.equal(converted.layers.length, 1);
+  assert.equal(versionOne.layers.length, 1);
   assert.equal(layer.name, 'Imported layer');
   assert.equal(layer.volumePct, 40);
   assert.equal(layer.muted, true);

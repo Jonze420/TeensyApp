@@ -222,7 +222,7 @@ export default function ProjectsScreen() {
           <View style={[styles.formatCard, { borderColor: colors.border, backgroundColor: colors.muted }]}>
             <View style={styles.formatHeader}>
               <Ionicons name="document-text-outline" size={18} color={colors.secondary} />
-              <Text style={[styles.formatTitle, { color: colors.foreground }]}>StompFlow Studios · v4.2.0</Text>
+              <Text style={[styles.formatTitle, { color: colors.foreground }]}>Synth `.420` · v4.2.0</Text>
             </View>
             <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>Patch parameters · arpeggiator · 4-track polymetric sequence · 24 PPQN · pedalboard FX · embedded LOOPZ audio</Text>
           </View>
@@ -288,12 +288,12 @@ export default function ProjectsScreen() {
     {
       id: 'compatibility',
       title: 'Bundle Compatibility',
-      children: <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>This app reads and writes the `stompflow-studios-420` format, version `4.2.0`. Exported `.420` files embed recorded LOOPZ layers. Legacy LOOPZ preset ZIPs are converted to 22.05 kHz layers before import. Imported sequence files are checked for four tracks and normalized to the supported 16-step track limit.</Text>,
+      children: <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>Synth reads and writes its `stompflow-studios-420` v4.2.0 format. It also imports LOOPZ audio from linked StompFlow `stompflow.420` v1–2 files and legacy preset ZIPs. Linked projects import up to 8 layers; the Synth patch, sequence, and pedalboard stay unchanged. Imported WAV audio is downmixed to mono and converted to 22.05 kHz.</Text>,
     },
   ];
 
   return (
-    <StudioScreen eyebrow="STOMPFLOW STUDIOS / .420 FORMAT" title="Projects" subtitle="Import and export the same version 4.2.0 project bundle used by StompFlow Studios.">
+    <StudioScreen eyebrow="STOMPFLOW STUDIOS / .420 FORMAT" title="Projects" subtitle="Export Synth `.420` projects or import LOOPZ audio from linked StompFlow `.420` files.">
       <RackWorkspace workspaceId="projects" panes={rackPanes} />
     </StudioScreen>
   );
