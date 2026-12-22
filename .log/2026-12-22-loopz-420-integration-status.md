@@ -47,6 +47,27 @@ Linked repository source tests cover v1-to-v2 migration, v2 LOOPZ audio round-tr
 
 The linked repository's developer log states imported LOOPZ audio is preserved for transfer but is not played by that repository's synth screen. This is file interchange, not live audio or cloud synchronization.
 
-## Remaining verification
+## Initial audit notes
 
-The converter is validated against source-shaped fixtures, not a real exported `.420` file from the linked app. Request a sample file for device-level verification. Reverse export and source-field round-trip preservation are not implemented.
+The converter is validated against source-shaped fixtures, not a real exported `.420` file from the linked app. Request a sample file for device-level verification. At the time of this initial audit, reverse export was not implemented.
+
+## Follow-up — separate LOOPZ `.420` export
+
+- Added a Projects action that writes a standalone, shareable
+  `stompflow.420` v2 file containing LOOPZ session tempo, bars, click state,
+  layer metadata, and embedded WAV audio. The filename ends in `-loopz.420`.
+- Kept the existing Synth-native `stompflow-studios-420` v4.2.0 project export
+  unchanged. The new action exports LOOPZ data only and does not replace or
+  rewrite Synth patches, patterns, sequencer, or pedalboard state.
+- The shared format allows up to eight Synth-supported LOOPZ layers and follows
+  the existing 10 MB `.420` transfer limit. Larger projects should continue to
+  use the existing LOOPZ preset ZIP export.
+- Added round-trip fixture coverage for the generated shared envelope, audio,
+  timing, click, and supported layer values; the shared export itself preserves
+  volume, mute, offset, filter, distortion, fade-in, and fade-out. The Synth
+  adapter does not retain source trim ranges or track colors.
+- Verified Synth workspace typecheck; LOOPZ tests (11), audio tests (14), MIDI
+  tests (5); and iOS/Android JavaScript bundle exports.
+- This update is local on branch `agent/loopz-v2-export`. No commit or push to
+  `Jonze420/TeensyApp` was made. Native device sharing, a real LOOPZ-device
+  import, and cloud builds remain unverified.

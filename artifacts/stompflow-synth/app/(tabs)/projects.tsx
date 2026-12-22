@@ -11,6 +11,7 @@ import { useLoopz } from '@/contexts/LoopzContext';
 import { useStudio } from '@/contexts/StudioContext';
 import { useColors } from '@/hooks/useColors';
 import {
+  createStompFlow420Project,
   convertStompFlow420Project,
   encodeBytesBase64,
   encodeMonoPcmWav,
@@ -55,6 +56,37 @@ export default function ProjectsScreen() {
       setMessage(`Exported ${safeFileName(projectName)}.420 for StompFlow Studios.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not export this project.');
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
+  const exportLoopzProject = async () => {
+    setIsWorking(true);
+    setMessage('');
+    try {
+      const portableLayers = await loopz.exportPortableLayers();
+      const contents = createStompFlow420Project({
+        projectTitle: projectName,
+        bpm: state.loopzSync ? state.bpm : state.loopzBpm,
+        bars: state.loopzBars,
+        clickEnabled: state.loopzClickEnabled,
+        layers: portableLayers,
+      });
+      const fileName = `${safeFileName(projectName)}-loopz.420`;
+      const file = new File(Paths.cache, fileName);
+      file.create({ overwrite: true });
+      await file.write(contents);
+      if (!await Sharing.isAvailableAsync()) {
+        throw new Error('File sharing is not available on this device.');
+      }
+      await Sharing.shareAsync(file.uri, {
+        mimeType: 'application/vnd.stompflow.420+json',
+        dialogTitle: `Export ${fileName}`,
+      });
+      setMessage(`Exported ${fileName} in the shared StompFlow v2 format.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not export this LOOPZ session.');
     } finally {
       setIsWorking(false);
     }
@@ -218,6 +250,7 @@ export default function ProjectsScreen() {
           <View style={styles.actions}>
             <ActionButton label="SAVE SNAPSHOT" onPress={keepSnapshot} testID="save-project" />
             <ActionButton label={isWorking ? 'WORKING…' : 'EXPORT .420'} secondary disabled={isWorking || loopz.isBusy} onPress={() => void exportProject()} testID="export-420" />
+            <ActionButton label={isWorking ? 'WORKING…' : 'EXPORT LOOPZ .420'} secondary disabled={isWorking || loopz.isBusy || !loopz.isHydrated} onPress={() => void exportLoopzProject()} testID="export-loopz-420" />
           </View>
           <View style={[styles.formatCard, { borderColor: colors.border, backgroundColor: colors.muted }]}>
             <View style={styles.formatHeader}>
@@ -225,6 +258,13 @@ export default function ProjectsScreen() {
               <Text style={[styles.formatTitle, { color: colors.foreground }]}>Synth `.420` · v4.2.0</Text>
             </View>
             <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>Patch parameters · arpeggiator · 4-track polymetric sequence · 24 PPQN · pedalboard FX · embedded LOOPZ audio</Text>
+          </View>
+          <View style={[styles.formatCard, { borderColor: colors.border, backgroundColor: colors.muted }]}>
+            <View style={styles.formatHeader}>
+              <Ionicons name="sync-outline" size={18} color={colors.secondary} />
+              <Text style={[styles.formatTitle, { color: colors.foreground }]}>Shared StompFlow `.420` · v2</Text>
+            </View>
+            <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>Exports LOOPZ audio, tempo, bars, click, and supported layer controls for LOOPZ. This separate file does not replace the Synth project export.</Text>
           </View>
           {message ? <StatusMessage tone={message.startsWith('Could not') || message.includes('not available') || message.includes('not a StompFlow') ? 'error' : 'secondary'}>{message}</StatusMessage> : null}
           {storageError ? <StatusMessage tone="error">{storageError}</StatusMessage> : null}
@@ -288,12 +328,12 @@ export default function ProjectsScreen() {
     {
       id: 'compatibility',
       title: 'Bundle Compatibility',
-      children: <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>Synth reads and writes its `stompflow-studios-420` v4.2.0 format. It also imports LOOPZ audio from linked StompFlow `stompflow.420` v1–2 files and legacy preset ZIPs. Linked projects import up to 8 layers; the Synth patch, sequence, and pedalboard stay unchanged. Imported WAV audio is downmixed to mono and converted to 22.05 kHz.</Text>,
+      children: <Text style={[styles.formatCopy, { color: colors.mutedForeground }]}>Synth keeps its native `stompflow-studios-420` v4.2.0 export and now offers a separate shared `stompflow.420` v2 export for LOOPZ sessions. It includes up to 8 embedded layers, tempo, bars, click state, and supported layer controls; it does not replace or alter the Synth project. Shared files are limited to 10 MB. Source trim ranges and colors are not represented in Synth's layer model.</Text>,
     },
   ];
 
   return (
-    <StudioScreen eyebrow="STOMPFLOW STUDIOS / .420 FORMAT" title="Projects" subtitle="Export Synth `.420` projects or import LOOPZ audio from linked StompFlow `.420` files.">
+    <StudioScreen eyebrow="STOMPFLOW STUDIOS / .420 FORMAT" title="Projects" subtitle="Export native Synth projects or share LOOPZ sessions in the StompFlow `.420` format.">
       <RackWorkspace workspaceId="projects" panes={rackPanes} />
     </StudioScreen>
   );

@@ -205,11 +205,21 @@ export function validatePortableLayers(value: unknown): LoopzPortableLayer[] {
 }
 
 export const STOMPFLOW_420_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
+export const STOMPFLOW_420_EXPORT_MAX_BYTES = 10 * 1024 * 1024;
 const SOURCE_MAX_LOOPZ_TRACKS = 24;
 const SOURCE_MAX_TRACK_AUDIO_BYTES = 10 * 1024 * 1024;
 const SOURCE_MAX_TOTAL_AUDIO_BYTES = 50 * 1024 * 1024;
 const MIN_SOURCE_BPM = 60;
 const MAX_SOURCE_BPM = 200;
+
+export type StompFlow420LoopzExportOptions = {
+  projectTitle: string;
+  bpm: number;
+  bars: number;
+  clickEnabled: boolean;
+  layers: LoopzPortableLayer[];
+  exportedAt?: string;
+};
 
 export type ConvertedStompFlow420Project = {
   projectTitle: string;
@@ -218,6 +228,86 @@ export type ConvertedStompFlow420Project = {
   clickEnabled?: boolean;
   layers: LoopzPortableLayer[];
 };
+
+/**
+ * Creates the shared StompFlow v2 envelope with only LOOPZ session data.
+ * Synth's native stompflow-studios-420 export remains a separate format.
+ */
+export function createStompFlow420Project(options: StompFlow420LoopzExportOptions): string {
+  const projectTitle = requireText(options.projectTitle, 'project title', 120);
+  const bpm = boundedNumber(options.bpm, 40, 240, 'tempo');
+  const bars = boundedNumber(options.bars, 1, 16, 'bar count');
+  if (!Number.isInteger(bars)) throw new Error('The LOOPZ preset bar count must be a whole number.');
+  if (typeof options.clickEnabled !== 'boolean') throw new Error('The LOOPZ click setting is invalid.');
+  const exportedAt = options.exportedAt ?? new Date().toISOString();
+  if (!Number.isFinite(Date.parse(exportedAt))) throw new Error('The StompFlow .420 export date is invalid.');
+
+  const layers = validatePortableLayers(options.layers);
+  if (layers.length === 0) throw new Error('Add at least one LOOPZ layer before exporting a shared .420 file.');
+
+  const audioFiles: Record<string, string> = {};
+  let totalAudioBytes = 0;
+  const durationSeconds = (60 / bpm) * 4 * bars;
+  const tracks = layers.map((layer, index) => {
+    const audioName = `track-${index + 1}.wav`;
+    const audioBytes = decodeBase64Bytes(layer.audioBase64);
+    if (audioBytes.byteLength > SOURCE_MAX_TRACK_AUDIO_BYTES) {
+      throw new Error(`${audioName} exceeds the 10 MB shared .420 layer limit.`);
+    }
+    totalAudioBytes += audioBytes.byteLength;
+    if (totalAudioBytes > SOURCE_MAX_TOTAL_AUDIO_BYTES) {
+      throw new Error('The LOOPZ audio exceeds the 50 MB shared .420 total limit.');
+    }
+    audioFiles[audioName] = layer.audioBase64;
+
+    return {
+      index,
+      name: layer.name,
+      volume: layer.volumePct / 100,
+      muted: layer.muted,
+      offset: layer.offsetPct / 100,
+      filter: Math.log(layer.filterHz / 80) / Math.log(250),
+      distortion: layer.distortionPct / 100,
+      fadeIn: layer.fadeInPct / 100,
+      fadeOut: layer.fadePct / 100,
+      trimStart: 0,
+      trimEnd: 1,
+      duration: layer.durationMs / 1000,
+      audioFile: audioName,
+    };
+  });
+
+  const serialized = JSON.stringify({
+    format: 'stompflow.420',
+    formatVersion: 2,
+    exportedAt,
+    data: {
+      settings: { tempo: bpm },
+      stompflowSynth: { session: { title: projectTitle } },
+      loopz: {
+        format: 'stompflow-loopz',
+        version: 1,
+        preset: {
+          app: 'StompFlow Synth · LOOPZ',
+          format: 'stompflow-preset',
+          version: 1,
+          savedAt: exportedAt,
+          bpm,
+          bars,
+          metronomeOn: options.clickEnabled,
+          loopSeconds: durationSeconds,
+          tracks,
+        },
+        audioFiles,
+      },
+    },
+  }, null, 2);
+
+  if (new TextEncoder().encode(serialized).byteLength > STOMPFLOW_420_EXPORT_MAX_BYTES) {
+    throw new Error('This shared .420 file exceeds the 10 MB limit. Export a Synth .420 or LOOPZ preset ZIP for larger sessions.');
+  }
+  return serialized;
+}
 
 /**
  * Converts the linked StompFlow Android project's stompflow.420 envelope
@@ -313,7 +403,6 @@ export function convertStompFlow420Project(input: unknown): ConvertedStompFlow42
     const volume = track.volume === undefined ? 1 : boundedNumber(track.volume, 0, 1, `track ${index + 1} volume`);
     const muted = track.muted === undefined ? false : track.muted;
     if (typeof muted !== 'boolean') throw new Error(`LOOPZ track ${index + 1} mute setting is invalid.`);
-
     return {
       id: `stompflow-420-layer-${index + 1}`,
       name,

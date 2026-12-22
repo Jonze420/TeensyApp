@@ -3,6 +3,7 @@ import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { applyProjectBundle, makeInitialState, makeProjectBundle } from '../constants/studio.ts';
 import {
+  createStompFlow420Project,
   decodeBase64Bytes,
   decodeMonoPcmWav,
   convertStompFlow420Project,
@@ -176,6 +177,75 @@ test('linked StompFlow .420 conversion imports embedded LOOPZ audio and keeps it
   assert.equal(layer.sampleRate, 22_050);
   assert.equal(restoredAudio.samples.length, 22_050);
   assert.ok(Math.abs(restoredAudio.samples[100] - 0.25) < 0.001);
+});
+
+test('shared StompFlow v2 export keeps LOOPZ settings, layer controls, and WAV audio', () => {
+  const wav = encodeMonoPcmWav(new Float32Array(22_050).fill(-0.25), 22_050);
+  const layer = {
+    id: 'layer-round-trip',
+    name: 'Bass loop',
+    durationMs: 1000,
+    sampleRate: 22_050,
+    offsetPct: 36,
+    volumePct: 72,
+    muted: true,
+    filterHz: 400,
+    distortionPct: 24,
+    fadeInPct: 12,
+    fadePct: 28,
+    createdAt: 1_766_394_000_000,
+    audioBase64: encodeBytesBase64(wav),
+  };
+  const serialized = createStompFlow420Project({
+    projectTitle: 'LOOPZ round trip',
+    bpm: 120,
+    bars: 1,
+    clickEnabled: false,
+    layers: [layer],
+    exportedAt: '2026-12-22T12:00:00.000Z',
+  });
+  const parsed = JSON.parse(serialized);
+  const converted = convertStompFlow420Project(parsed);
+  const restored = converted.layers[0];
+
+  assert.equal(parsed.format, 'stompflow.420');
+  assert.equal(parsed.formatVersion, 2);
+  const exportedTrack = parsed.data.loopz.preset.tracks[0];
+  assert.equal(converted.projectTitle, 'LOOPZ round trip');
+  assert.equal(converted.bpm, 120);
+  assert.equal(converted.bars, 1);
+  assert.equal(converted.clickEnabled, false);
+  assert.equal(restored.name, layer.name);
+  assert.equal(restored.volumePct, layer.volumePct);
+  assert.equal(restored.muted, layer.muted);
+  assert.equal(exportedTrack.offset, layer.offsetPct / 100);
+  assert.ok(Math.abs(exportedTrack.filter - Math.log(layer.filterHz / 80) / Math.log(250)) < 0.000001);
+  assert.equal(exportedTrack.distortion, layer.distortionPct / 100);
+  assert.equal(exportedTrack.fadeIn, layer.fadeInPct / 100);
+  assert.equal(exportedTrack.fadeOut, layer.fadePct / 100);
+  assert.deepEqual(decodeMonoPcmWav(decodeBase64Bytes(restored.audioBase64)).samples, decodeMonoPcmWav(wav).samples);
+});
+
+test('shared StompFlow v2 export rejects empty audio projects and out-of-range tempo', () => {
+  const options = { projectTitle: 'Empty', bpm: 120, bars: 2, clickEnabled: true, layers: [] };
+  assert.throws(() => createStompFlow420Project(options), /at least one LOOPZ layer/);
+  const layer = {
+    id: 'layer',
+    name: 'Loop',
+    durationMs: 1000,
+    sampleRate: 22_050,
+    offsetPct: 0,
+    volumePct: 100,
+    muted: false,
+    filterHz: 20_000,
+    distortionPct: 0,
+    fadePct: 0,
+    createdAt: 0,
+    audioBase64: encodeBytesBase64(encodeMonoPcmWav(new Float32Array(22_050), 22_050)),
+  };
+  const lowTempoFile = createStompFlow420Project({ ...options, bpm: 40, layers: [layer] });
+  assert.equal(JSON.parse(lowTempoFile).data.loopz.preset.bpm, 40);
+  assert.throws(() => createStompFlow420Project({ ...options, bpm: 241, layers: [layer] }), /tempo must be between 40 and 240/);
 });
 
 test('linked StompFlow .420 conversion rejects unsupported versions, malformed tracks, and over-capacity sessions', () => {
